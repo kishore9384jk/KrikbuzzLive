@@ -19,6 +19,17 @@ import { RouterLink } from '@angular/router';
           <ul class="navbar-nav ms-auto">
             <li class="nav-item"><a class="nav-link active" routerLink="/">Home</a></li>
           </ul>
+
+<div class="d-flex align-items-center gap-3">
+  <a routerLink="/login" class="btn btn-outline-light">
+    Login
+  </a>
+
+  <a routerLink="/signup" class="btn btn-danger">
+    Sign Up
+  </a>
+</div>
+
         </div>
       </div>
     </nav>
