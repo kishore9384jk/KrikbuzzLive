@@ -1,7 +1,0 @@
-bin/
-obj/
-.vs/
-*.user
-appsettings.Production.json
-appsettings.*.local.json
-secrets.json
