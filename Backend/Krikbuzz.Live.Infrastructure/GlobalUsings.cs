@@ -1,0 +1,15 @@
+global using Krikbuzz.Live.Domain.Models;
+global using Krikbuzz.Live.Domain.Rules;
+global using Krikbuzz.Live.Application.DTOs;
+global using Krikbuzz.Live.Application.Helpers;
+global using Krikbuzz.Live.Application.Interfaces;
+global using Krikbuzz.Live.Application.Configurations;
+global using Krikbuzz.Live.Application.Services;
+global using Krikbuzz.Live.Application.Validators;
+global using Krikbuzz.Live.Infrastructure.Data;
+global using Krikbuzz.Live.Infrastructure.Security;
+global using Krikbuzz.Live.Infrastructure.BackgroundServices;
+global using Microsoft.Extensions.DependencyInjection;
+global using Microsoft.Extensions.Hosting;
+global using Microsoft.Extensions.Logging;
+global using Microsoft.Extensions.Configuration;

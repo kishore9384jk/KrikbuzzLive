@@ -1,0 +1,9 @@
+{
+  "compilerOptions": {
+    "strict": true, "target": "ES2022", "module": "preserve",
+    "moduleResolution": "bundler", "experimentalDecorators": true,
+    "skipLibCheck": true, "isolatedModules": true, "lib": ["ES2022","DOM"],
+    "noEmit": true, "useDefineForClassFields": false
+  },
+  "angularCompilerOptions": { "strictTemplates": true, "strictInjectionParameters": true }
+}

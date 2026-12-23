@@ -1,0 +1,35 @@
+{
+  "name": "krikbuzz-live-frontend",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "start": "ng serve",
+    "build": "ng build",
+    "test": "node --experimental-strip-types --test tests/*.test.mjs",
+    "mock:api": "node tests/mock-api.mjs",
+    "test:live": "node tests/live-contract.mjs",
+    "test:proxy": "node tests/proxy-contract.mjs"
+  },
+  "engines": {
+    "node": "^22.12.0 || ^24.0.0"
+  },
+  "dependencies": {
+    "@angular/common": "22.3.4",
+    "@angular/compiler": "22.3.4",
+    "@angular/core": "22.3.4",
+    "@angular/forms": "22.3.4",
+    "@angular/platform-browser": "22.3.4",
+    "@angular/router": "22.3.4",
+    "@microsoft/signalr": "^10.0.0",
+    "rxjs": "7.8.2",
+    "tslib": "2.9.1"
+  },
+  "devDependencies": {
+    "@angular/build": "22.3.2",
+    "@angular/cli": "22.3.2",
+    "@angular/compiler-cli": "22.3.4",
+    "typescript": "6.0.3",
+    "ws": "8.23.4"
+  },
+  "type": "module"
+}

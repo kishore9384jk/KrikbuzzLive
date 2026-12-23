@@ -1,0 +1,8 @@
+Clients: 50; common balls: #2–#4
+Worst arrival spread: 1.8 ms; worst createdAt-to-arrival: 16.9 ms (synchronized clocks required).
+PASS: 50 real WebSocket connections, sub-second fan-out, ordered reconnect replay #5–#7.
+Clients: 50; common balls: #3–#5
+Worst arrival spread: 1.5 ms; worst createdAt-to-arrival: 21.9 ms (synchronized clocks required).
+PASS: 50 real WebSocket connections, sub-second fan-out, ordered reconnect replay #6–#8.
+PASS real API through Angular proxy: health, signup, prediction, leaderboard, Ask, fan denied admin, chat status 503
+PASS admin login and simulation through Angular proxy.

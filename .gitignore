@@ -1,33 +1,34 @@
-
-# Visual Studio
-.vs/
+# ASP.NET Core
+**/bin/
+**/obj/
+**/.vs/
 *.user
 *.suo
-*.cache
+TestResults/
 
-# .NET
-[Bb]in/
-[Oo]bj/
-*.log
-
-# Node and Angular
-node_modules/
-dist/
-.angular/
+# Angular
+**/node_modules/
+**/.angular/
+**/dist/
 coverage/
 
-# Environment and secrets
+# Secrets and signing keys
 .env
 .env.*
-!.env.example
+**/keys/
+*.pem
+*.pfx
+*.key
 
-# Local configuration containing credentials
+# Local configuration
 appsettings.Local.json
+*.local
 
-# Operating system
-.DS_Store
-Thumbs.db
+# Database files
+*.mdf
+*.ldf
+*.db
+*.bak
 
-# IDE
-.idea/
-.vscode/
+# Logs
+*.log

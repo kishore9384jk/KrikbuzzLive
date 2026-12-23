@@ -1,0 +1,121 @@
+<section class="page-shell match-shell">
+  <div class="breadcrumb"><a routerLink="/matches">Matches</a><span> / </span><span>Match centre</span></div>
+  @if(loading()){<div class="panel state" role="status"><span class="spinner"></span> Connecting to the match…</div>}
+  @else if(error()){<div class="panel state"><h1>Match unavailable</h1><p role="alert">{{error()}}</p><button class="button primary" (click)="retry()">Try again</button><a routerLink="/matches">Browse matches</a></div>}
+  @else if(match();as m){
+    <div class="match-heading row-between">
+      <div><div class="eyebrow match-kicker"><span class="status-pill" [class.is-live]="m.status!=='Completed'&&!score().completed&&connected()&&(m.status==='Live'||score().seq>0)"><span class="dot"></span>{{m.status==='Completed'||score().completed?'COMPLETED':m.status==='Scheduled'&&!score().seq?'SCHEDULED':'LIVE MATCH'}}</span><span>{{m.id==='demo'?'Always-live demo':m.oversPerInnings+'-over match'}}</span></div><h1>{{m.name}}</h1></div>
+      <div class="connection" [class.good]="connected()" role="status"><span class="dot"></span> {{connectionLabel()}} @if(!connected()&&live.connection()!=='loading'){<button class="text-button" (click)="live.reconnect()">Retry</button>}</div>
+    </div>
+    @if(live.notice()){<div class="alert warning" role="status">{{live.notice()}}</div>}
+    <section class="score-hero" aria-label="Live scoreboard">
+      <div class="pitch-bg" aria-hidden="true"></div>
+      <div class="hero-top"><span class="hero-label">MATCH SCORE</span><span>Innings {{current().number}} · {{m.oversPerInnings}} overs</span></div>
+      <div class="scoreboard">
+        <div class="team-main"><div class="team-circle hero-team">{{battingTeam()?.shortName||'—'}}</div><div><span class="team-caption">{{score().completed?'FINAL':'BATTING'}}</span><h2>{{battingTeam()?.name||'Batting team'}}</h2><div class="score-number">{{current().runs}}<span>/{{current().wickets}}</span></div><span class="score-overs">{{overs(current().legal)}} / {{m.oversPerInnings}} overs</span></div></div>
+        <div class="hero-rule"></div>
+        <div class="team-other"><div class="team-circle hero-team away">{{bowlingTeam()?.shortName||'—'}}</div><div><span class="team-caption">{{previous()?'FIRST INNINGS':'BOWLING'}}</span><h2>{{bowlingTeam()?.name||'Bowling team'}}</h2>@if(previous();as p){<div class="other-score">{{p.runs}}/{{p.wickets}} <span>({{overs(p.legal)}})</span></div>}@else{<div class="other-score">Yet to bat</div>}</div></div>
+        <div class="hero-stat"><span>RUN RATE</span><strong>{{runRate(current())}}</strong><span>per over</span></div>
+      </div>
+      <div class="hero-bottom">
+        @if(target()!==null){<div><span class="hero-label">CHASE</span><b>Target {{target()}} · {{target()! > current().runs ? target()! - current().runs : 0}} needed</b></div>}
+        <div class="over-display"><span class="hero-label">{{current().legal>0&&current().legal%6===0&&current().currentOver.length&&current().currentOver.at(-1)?.isLegalDelivery?'LAST OVER':'THIS OVER'}}</span><div class="ball-chips">@for(b of current().currentOver;track b.seq){<span class="ball-chip" [class]="ballClass(b)" [title]="b.commentary||ballLabel(b)">{{ballLabel(b)}}</span>}@empty{<span class="hero-muted">Awaiting delivery</span>}</div></div>
+        <div class="hero-cursor"><span class="hero-label">LAST DELIVERY</span><b>{{score().seq?'#'+score().seq:'—'}}</b></div>
+      </div>
+    </section>
+    @if(live.connection()==='loading'){<div class="alert warning" role="status">Loading the persisted match history. The score is not yet synchronized.</div>}
+    <div class="match-layout">
+      <section class="main-column">
+        <div class="panel live-panel">
+          <div class="tab-bar" role="group" aria-label="Match sections">
+            @for(t of tabs;track t.id){<button [class.active-tab]="tab()===t.id" [attr.aria-pressed]="tab()===t.id" (click)="tab.set(t.id)">{{t.label}}</button>}
+          </div>
+          @switch(tab()){
+            @case('commentary'){
+              <div class="section-heading row-between"><div><h2>Ball-by-ball</h2><p>Latest deliveries and commentary</p></div><span class="live-tag"><span class="dot"></span>{{connected()?'LIVE FEED':'LAST CONFIRMED'}}</span></div>
+              @if(!score().recent.length){<div class="state" role="status">Waiting for the first ball…</div>}
+              @else{
+                <div class="feed" role="log" aria-label="Ball commentary" aria-live="off">
+                  @for(b of score().recent;track b.seq){
+                    <article class="feed-row" [class.highlight-row]="b.wicket||b.runs>=4">
+                      <div class="feed-over"><strong>{{b.over-1}}.{{b.ball}}</strong><small>Innings {{b.innings}}</small></div>
+                      <span class="delivery-token" [class]="ballClass(b)">{{ballLabel(b)}}</span>
+                      <div class="feed-text"><b>{{playerName(b.bowlerId)}} to {{playerName(b.batsmanId)}}</b><p>{{b.commentary||'Delivery recorded.'}}</p><small>Ball #{{b.seq}} · {{b.createdAt | date:'h:mm:ss a'}}</small></div>
+                    </article>
+                  }
+                </div>
+              }
+            }
+            @case('scorecard'){
+              <div class="section-heading"><h2>Scorecard</h2><p>Calculated from all accepted deliveries.</p></div>
+              @for(i of currentPair();track i.number){
+                <div class="scorecard-section">
+                  <div class="row-between"><h3>{{teamFor(i.number)?.name||'Team'}} · Innings {{i.number}}</h3><b>{{i.runs}}/{{i.wickets}} ({{overs(i.legal)}})</b></div>
+                  <div class="table-wrap"><table><caption>Batting</caption><thead><tr><th scope="col">Batter</th><th scope="col">R</th><th scope="col">B</th><th scope="col">4s</th><th scope="col">6s</th><th scope="col">SR</th></tr></thead><tbody>
+                    @for(b of objectValues(i.batting);track b.id){<tr><td><b>{{playerName(b.id)}}</b><small>{{b.out?b.dismissal:'Not out'}}</small></td><td>{{b.runs}}</td><td>{{b.balls}}</td><td>{{b.fours}}</td><td>{{b.sixes}}</td><td>{{b.balls?(b.runs*100/b.balls).toFixed(1):'—'}}</td></tr>}@empty{<tr><td colspan="6" class="muted">No batting data yet.</td></tr>}
+                  </tbody></table></div>
+                  <p class="small muted">Extras: {{i.extras}} · Run rate: {{runRate(i)}}</p>
+                  <div class="table-wrap"><table><caption>Bowling</caption><thead><tr><th scope="col">Bowler</th><th scope="col">O</th><th scope="col">R</th><th scope="col">W</th><th scope="col">Econ</th></tr></thead><tbody>
+                    @for(b of objectValues(i.bowling);track b.id){<tr><td>{{playerName(b.id)}}</td><td>{{overs(b.legal)}}</td><td>{{b.runs}}</td><td>{{b.wickets}}</td><td>{{b.legal?(6*b.runs/b.legal).toFixed(2):'—'}}</td></tr>}@empty{<tr><td colspan="5" class="muted">No bowling data yet.</td></tr>}
+                  </tbody></table></div>
+                </div>
+              }@empty{<div class="state">No deliveries yet.</div>}
+            }
+            @case('chat'){
+              <div class="section-heading row-between"><div><h2>Fan chat</h2><p>Keep the conversation respectful.</p></div><span class="connection" [class.good]="chat.status()==='connected'"><span class="dot"></span>{{chat.status()}}</span></div>
+              @if(!auth.user()){<div class="state"><p>Sign in to join the live chat.</p><a class="button primary" routerLink="/login" [queryParams]="{returnUrl:'/matches/'+m.id}">Sign in</a></div>}
+              @else{
+                <div class="chat-feed" role="log" aria-live="polite" aria-label="Fan messages">
+                  @for(msg of chat.messages();track msg.id){<article class="chat-row"><span class="avatar">{{msg.userName.slice(0,1).toUpperCase()}}</span><div><div class="chat-name"><b>{{msg.userName}}</b><small>{{msg.createdAt|date:'h:mm a'}}</small></div><p>{{msg.text}}</p></div></article>}
+                  @empty{<div class="state">No messages received in this session. Say hello!</div>}
+                </div>
+                <form class="chat-form" (ngSubmit)="sendChat()"><label for="chat">Your message</label><textarea id="chat" name="message" [(ngModel)]="message" maxlength="300" rows="2" placeholder="Share a match thought…"></textarea><div class="row-between small"><span class="muted">{{message.length}}/300 · 5 messages / 10 seconds</span><button class="button primary" [disabled]="!message.trim()||chatBusy()||chat.status()!=='connected'">{{chatBusy()?'Sending…':'Send'}}</button></div>
+                  @if(chatError()){<p class="alert error" role="alert">{{chatError()}}</p>}
+                </form>
+              }
+            }
+            @case('ask'){
+              <div class="section-heading"><h2>Ask the match</h2><p>Ask about the current match data — scores, wickets, runs and players.</p></div>
+              <div class="ask-content"><div class="ask-intro"><span class="ask-symbol" aria-hidden="true">✦</span><div><b>Your match assistant</b><p>Answers come from stored match statistics. Unsupported questions may be refused.</p></div></div>
+                <div class="suggestions">@for(q of suggestions;track q){<button class="button outline small" [disabled]="askBusy()" (click)="ask(q)">{{q}}</button>}</div>
+                <form (ngSubmit)="ask()"><label for="question">Your question</label><textarea id="question" name="question" [(ngModel)]="question" rows="3" maxlength="300" placeholder="How many runs have been scored?"></textarea><button class="button primary wide" [disabled]="question.trim().length<3||askBusy()">{{askBusy()?'Checking match data…':'Ask the match'}}</button></form>
+                @if(askError()){<div class="alert error" role="alert">{{askError()}}</div>}
+                @if(answer();as a){<div class="answer" role="status"><small>YOUR QUESTION</small><b>{{a.question}}</b><small>MATCH ANSWER</small><p>{{a.answer}}</p></div>}
+              </div>
+            }
+          }
+        </div>
+      </section>
+      <aside class="side-column" aria-label="Fan game">
+        <section class="panel prediction-panel">
+          <div class="section-heading row-between"><div><p class="eyebrow">PREDICT & PLAY</p><h2>Call the next over</h2></div><span class="feature-icon" aria-hidden="true">↗</span></div>
+          <div class="panel-body">
+            @if(predictionTarget();as p){
+              <div class="prediction-target"><span>INNINGS {{p.innings}} · OVER {{p.over}}</span><b>How many runs?</b></div>
+              <div class="bucket-grid" role="group" aria-label="Runs prediction">
+                @for(b of buckets;track b){<button [class.chosen]="selected()===b||predictions()[predictionKey()]===b" [attr.aria-pressed]="selected()===b||predictions()[predictionKey()]===b" [disabled]="!!predictions()[predictionKey()]||predictionBusy()||!connected()" (click)="choose(b)"><b>{{b}}</b><small>runs</small></button>}
+              </div>
+              @if(!auth.user()){<a class="button primary wide" routerLink="/login" [queryParams]="{returnUrl:'/matches/'+m.id}">Sign in to predict</a>}
+              @else if(auth.user()?.role!=='Fan'){<p class="alert warning">Only fan accounts can predict.</p>}
+              @else{<button class="button primary wide" [disabled]="!selected()||predictionBusy()||!!predictions()[predictionKey()]||!connected()" (click)="predict()">{{predictions()[predictionKey()]?'Prediction locked':predictionBusy()?'Submitting…':'Lock prediction'}}</button>}
+            }@else{<p class="muted">No upcoming over is available.</p>}
+            <p class="rules"><strong>+10</strong> correct <span>·</span> <strong>+3</strong> adjacent bucket</p>
+            @if(predictionSuccess()){<div class="alert success" role="status">{{predictionSuccess()}}</div>}
+            @if(predictionError()){<div class="alert error" role="alert">{{predictionError()}}</div>}
+            <p class="muted small">One prediction per fan per over. Locks as soon as the over starts.</p>
+          </div>
+        </section>
+        <section class="panel leaderboard-panel">
+          <div class="section-heading row-between"><div><p class="eyebrow">FAN RANKINGS</p><h2>Leaderboard</h2></div><button class="text-button" (click)="refreshLeaderboard()" aria-label="Refresh leaderboard">Refresh</button></div>
+          @if(leaderLoading()){<div class="state" role="status">Loading rankings…</div>}
+          @else{
+            @if(leaderError()){<p class="alert error" role="alert">{{leaderError()}}</p>}
+            @if(!leaderboard().length&&!leaderError()){<div class="state"><span class="trophy" aria-hidden="true">🏆</span><b>No ranked fans yet</b><p>Your next-over prediction could put you on the board.</p></div>}
+            @else{<div class="leader-table"><div class="leader-header"><span>RANK / FAN</span><span>PTS</span></div>@for(row of leaderboard();track $index){<div class="leader-row"><span class="rank" [class.first]="row.rank===1">{{row.rank}}</span><div class="leader-name"><b>{{row.name}}</b><small>{{row.correctPredictions}} correct · {{row.totalPredictions}} total</small></div><strong class="points">{{row.totalPoints}}</strong></div>}</div>}
+          }
+        </section>
+        <section class="mini-note"><div class="note-icon" aria-hidden="true">↻</div><div><b>Never miss a ball</b><p>Reconnects pick up from your last confirmed delivery.</p></div></section>
+      </aside>
+    </div>
+  }
+</section>

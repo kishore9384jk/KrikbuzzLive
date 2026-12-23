@@ -1,0 +1,14 @@
+**/bin/
+**/obj/
+.vs/
+**/.vs/
+**/keys/
+**/*.db
+**/*.db-wal
+**/*.db-shm
+**/*.user
+**/*.pfx
+**/*.key
+.env
+appsettings.Local.json
+TestResults/
