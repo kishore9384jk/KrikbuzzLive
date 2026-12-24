@@ -40,6 +40,16 @@ A real-time, mobile-first cricket match centre built using Angular, ASP.NET Core
 ### Mobile Interface
 ![Mobile View](screenshots/mobile-view.png)
 
+## WebSocket Performance Testing
+
+- Concurrent WebSocket clients: 50
+- Maximum delivery latency: 278.9 ms
+- Worst arrival spread: 7.4 ms
+- Ordered reconnection replay: Passed
+- Test environment: Local ASP.NET Core and SQL Server
+
+![Load Test](screenshots/load-test.png)
+
 ## Technology Stack
 
 | Layer | Technology |
