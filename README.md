@@ -1,47 +1,192 @@
-# Krikbuzz Live — Full project
+# Krikbuzz Live V2
 
-This archive contains two independent project folders:
+A real-time, mobile-first cricket match centre built using Angular, ASP.NET Core, SQL Server and Groq AI.
 
-- Frontend: tested Angular 22 client (pages, services, models and proxy).
-- Backend: latest .NET 10 Clean Architecture backend, EF Core SQL Server migrations, JWT Bearer / JWKS, service layer, repositories and tests.
+## Features
 
-No older single-project backend, dependencies, build files, signing keys or real credentials are bundled.
+- Live scoreboard with ball-by-ball commentary
+- Automatic WebSocket reconnection and missed delivery replay
+- JWT authentication with Fan and Admin roles
+- Over predictions and live leaderboard
+- Real-time fan chat with AI moderation
+- AI-powered Ask the Match
+- Admin dashboard for match, team and squad management
+- Manual and automatic match simulation
+- AI innings highlights
+- Wicket push notification support
+- PWA offline scorecard support
+- Voice-based match questions
 
-## 1. Start the backend
+## Technology Stack
 
-Install .NET 10 SDK and SQL Server Express. Open Backend/Krikbuzz.Live.Backend.sln in Visual Studio (choose Krikbuzz.Live.API as startup project), or use PowerShell:
+| Layer | Technology |
+|---|---|
+| Frontend | Angular, TypeScript |
+| Backend | ASP.NET Core Web API |
+| Database | Microsoft SQL Server |
+| ORM | Entity Framework Core |
+| Authentication | JWT, RSA, JWKS |
+| Real-time | WebSockets, SignalR |
+| Artificial Intelligence | Groq AI |
+| Architecture | Clean Architecture, Repository Pattern |
 
-```powershell
-cd Backend
-dotnet restore --locked-mode
-dotnet build
-cd Krikbuzz.Live.API
-dotnet user-secrets set "Admin:Email" "your-admin@example.com"
-dotnet user-secrets set "Admin:Password" "<your strong password>"
-dotnet user-secrets set "Gemini:ApiKey" "<your actual key>"
-dotnet user-secrets set "Gemini:Model" "<an available model ID>"
-dotnet dev-certs https --trust
-dotnet run --launch-profile Krikbuzz.Live.API
+## Project Structure
+
+```text
+KrikbuzzLive/
+├── Backend/
+│   ├── Krikbuzz.Live.API/
+│   ├── Krikbuzz.Live.Application/
+│   ├── Krikbuzz.Live.Domain/
+│   └── Krikbuzz.Live.Infrastructure/
+├── Frontend/
+└── README.md
 ```
 
-Use your own secrets. SQL Server connection already points to localhost\SQLEXPRESS, database KrikbuzzLive, with Windows integrated authentication. Migration and demo seed run automatically. See Backend/README.md for the full guide and Backend/docs/VERIFICATION.md for the real test results. The Windows SQL Server instance and live Gemini provider must still be checked on your machine.
+## Getting Started
 
-API: http://localhost:5080/api/health
-Swagger: https://localhost:7080/swagger
-JWKS: http://localhost:5080/.well-known/jwks.json
+### Prerequisites
 
-## 2. Start the frontend
+- Compatible .NET SDK
+- Node.js and npm
+- SQL Server
+- SQL Server Management Studio
+- Groq API key
 
-Open a new terminal from the extracted Krikbuzz.Live root:
+### Backend Setup
+
+Navigate to the API project and restore dependencies.
+
+```powershell
+cd Backend/Krikbuzz.Live.API
+dotnet restore
+```
+
+Configure the SQL Server connection string in the appropriate configuration file. Follow the backend database and migration instructions.
+
+Configure local secrets:
+
+```powershell
+dotnet user-secrets set "Groq:ApiKey" "YOUR_API_KEY"
+dotnet user-secrets set "Groq:Model" "YOUR_AVAILABLE_MODEL_ID"
+dotnet user-secrets set "AI:BackgroundEnabled" "true"
+```
+
+Configure the admin credentials and optional VAPID keys securely using user secrets.
+
+Start the backend:
+
+```powershell
+dotnet run
+```
+
+### Admin Account Configuration
+
+Configure the administrator account using .NET User Secrets.
+
+Run these commands inside `Backend/Krikbuzz.Live.API`:
+
+```powershell
+dotnet user-secrets set "Admin:Email" "admin@krikbuzz.live"
+dotnet user-secrets set "Admin:Password" "YOUR_STRONG_ADMIN_PASSWORD"
+```
+
+Replace the password placeholder with your own strong password.
+
+Start the backend to initialize the administrator account if it does not already exist.
+
+### Admin Login
+
+| Field | Value |
+|---|---|
+| Email | admin@krikbuzz.live |
+| Password | Password configured in User Secrets |
+| Role | Admin |
+| Dashboard | http://localhost:4200/admin |
+
+The admin dashboard allows administrators to:
+
+- Create and schedule matches.
+- Manage teams and player squads.
+- Start matches and simulate deliveries.
+- Monitor AI provider diagnostics.
+- Manage user roles.
+- Monitor platform statistics.
+
+### Fan Login
+
+Fans can create their own accounts using the **Join free** option.
+
+No predefined credentials are required.
+
+### Security Note
+
+Administrator passwords and API keys are stored securely outside the repository. Existing administrator passwords are not necessarily reset by changing the startup configuration.
+
+### Frontend Setup
+
+From the repository root:
 
 ```powershell
 cd Frontend
-npm ci
+npm install
 npm start
 ```
 
-Open http://localhost:4200. The existing proxy.conf.json routes /api, /ws and /hubs to the backend port 5080. Do not run a mock server simultaneously with the real API. Node.js 24 recommended.
+Open http://localhost:4200.
 
-## 3. Verification
+Ensure proxy.conf.json targets the running backend.
 
-Backend: actual .NET build, 31 tests passed, and 50 native WebSocket clients passed against the actual Kestrel/SQLite backend both directly and through the Angular proxy. Frontend: Angular build, seven score/replay tests and Chromium smoke tests against the frontend contract fixture passed; real API compatibility through the proxy was checked separately. SQL Express, live Gemini, and two-instance Redis require your real environment. Optional Redis and summary backend support are included; the previous frontend has no dedicated summary panel.
+### Production Preview
+
+For testing PWA and push notifications:
+
+```powershell
+npm run build
+npm run preview
+```
+
+## API Endpoints
+
+| Method | Endpoint |
+|---|---|
+| GET | /api/health |
+| POST | /api/auth/signup |
+| POST | /api/auth/login |
+| GET | /api/matches |
+| GET | /api/matches/{id}/balls?since=0 |
+| POST | /api/matches/{id}/predictions |
+| GET | /api/matches/{id}/leaderboard |
+| POST | /api/matches/{id}/chat |
+| POST | /api/matches/{id}/ask |
+| POST | /api/matches/{id}/simulate |
+
+WebSocket connection:
+
+```text
+/ws?matchId=demo&since=0
+```
+
+## Engineering Highlights
+
+- Persistent delivery sequence numbers
+- Ordered replay after reconnection
+- Non-blocking background AI commentary
+- Predictions locked when an over starts
+- Server-side role authorization
+- AI answers grounded in stored match data
+
+## Testing and Deployment
+
+The repository includes automated tests and load-testing utilities.
+
+Public deployment, production-scale performance validation and complete per-ball AI coverage require further verification.
+
+## Releases
+
+- V1.0.0 — Initial real-time cricket match centre
+- V2.0.0 — Enhanced frontend, admin management, Groq AI and bonus features
+
+## Security
+
+API keys, RSA private keys, VAPID private keys and admin credentials must never be committed to GitHub.
