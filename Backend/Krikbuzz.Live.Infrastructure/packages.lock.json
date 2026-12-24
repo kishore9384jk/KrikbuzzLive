@@ -48,6 +48,15 @@
           "System.Security.Cryptography.Pkcs": "10.0.13"
         }
       },
+      "Microsoft.EntityFrameworkCore.Tools": {
+        "type": "Direct",
+        "requested": "[10.0.16, )",
+        "resolved": "10.0.16",
+        "contentHash": "07k4raj5Q42xww9KnA0z+fIDbDGRTM6K4KbkXDblLLpsDvSr4+wB0L0RteRRhRXIdc3fOILf4eVr+PKGLqmmDw==",
+        "dependencies": {
+          "Microsoft.EntityFrameworkCore.Design": "10.0.16"
+        }
+      },
       "Microsoft.IdentityModel.JsonWebTokens": {
         "type": "Direct",
         "requested": "[8.*, )",
@@ -55,6 +64,15 @@
         "contentHash": "++8ZR14h98rpr1RLQ2tInp5WQ3l5jYr8FKm2qsl9V4Mjmgsd0oqazo42gWZg280xaXdTkMGBfHNWND14fp/yjg==",
         "dependencies": {
           "Microsoft.IdentityModel.Tokens": "8.25.0"
+        }
+      },
+      "WebPush": {
+        "type": "Direct",
+        "requested": "[1.0.13, )",
+        "resolved": "1.0.13",
+        "contentHash": "Qyypsk6j+GqncCa/IgbmZLnL7DxqKFGz3jIdquGSLeiD3NtN+HPnIFBMwIJHffDU9ZEztTkaMMYxvW3PJxJL7Q==",
+        "dependencies": {
+          "Portable.BouncyCastle": "1.9.0"
         }
       },
       "Azure.Core": {
@@ -319,6 +337,11 @@
         "resolved": "13.0.4",
         "contentHash": "pdgNNMai3zv51W5aq268sujXUyx7SNdE2bj1wZcWjAQrKMFZV260lbqYop1d2GM67JI1huLRwxo9ZqnfF/lC6A=="
       },
+      "Portable.BouncyCastle": {
+        "type": "Transitive",
+        "resolved": "1.9.0",
+        "contentHash": "eZZBCABzVOek+id9Xy04HhmgykF0wZg9wpByzrWN7q8qEI0Qen9b7tfd7w8VA3dOeesumMG7C5ZPy0jk7PSRHw=="
+      },
       "SQLitePCLRaw.bundle_e_sqlite3": {
         "type": "Transitive",
         "resolved": "2.1.14",
@@ -442,11 +465,15 @@
       "krikbuzz.live.application": {
         "type": "Project",
         "dependencies": {
-          "Krikbuzz.Live.Domain": "[1.0.0, )"
+          "Krikbuzz.Live.Domain": "[1.0.0, )",
+          "Microsoft.EntityFrameworkCore.Tools": "[10.0.16, )"
         }
       },
       "krikbuzz.live.domain": {
-        "type": "Project"
+        "type": "Project",
+        "dependencies": {
+          "Microsoft.EntityFrameworkCore.Tools": "[10.0.16, )"
+        }
       }
     }
   }

@@ -3,7 +3,7 @@ import http from 'node:http';
 import { WebSocketServer } from 'ws';
 import { randomUUID } from 'node:crypto';
 
-const match={id:'demo',name:'Comets v Falcons (Demo)',status:'Live',currentInnings:1,teamAId:1,teamBId:2,oversPerInnings:20,startTime:new Date().toISOString()};
+const match={id:'demo',name:'Comets v Falcons (Demo)',status:'Live',currentInnings:1,teamAId:1,teamBId:2,oversPerInnings:20,autoSimulate:true,startTime:new Date().toISOString()};
 const teams=[{id:1,name:'Coastal Comets',shortName:'COM',country:'Fictional',players:['Arun Vale','Bala Reef','Chet Marlow','Dev Anchor','Eli Brook'].map((name,i)=>({id:i+1,name,role:'Batter'}))},{id:2,name:'Summit Falcons',shortName:'FAL',country:'Fictional',players:['Liam Crest','Mani Ridge','Nikhil Peak','Omar Slate','Pavan Cliff'].map((name,i)=>({id:i+12,name,role:'Bowler'}))}];
 const users=new Map([['admin@example.test',{id:'admin',name:'Administrator',email:'admin@example.test',role:'Admin',password:'AdminPass1!'}]]);
 const tokens=new Map(), refresh=new Map(), predictions=new Map(), balls=[], messages=[], chatTimes=new Map();
@@ -33,7 +33,17 @@ const server=http.createServer(async(req,res)=>{
   if(p==='/api/health')return json(res,200,{status:'ok'});
   if(p==='/api/matches'&&method==='GET')return json(res,200,[match]);
   if(p==='/api/teams')return json(res,200,teams);
-  if(p==='/api/matches/demo')return json(res,200,{match,innings:[]});
+  if(p==='/api/matches/demo'||p==='/api/matches/demo/snapshot'){
+    const bs=balls.filter(b=>b.innings===match.currentInnings);
+    const bat=Object.values(bs.reduce((m,b)=>{const x=m[b.batsmanId]??={playerId:b.batsmanId,name:'Fixture batter',runs:0,balls:0,fours:0,sixes:0,isOut:false,dismissal:null};x.runs+=b.runs;x.balls+=Number(b.extraType!=='Wide');x.fours+=Number(b.runs===4);x.sixes+=Number(b.runs===6);return m;},{}));
+    const bowl=Object.values(bs.reduce((m,b)=>{const x=m[b.bowlerId]??={playerId:b.bowlerId,name:'Fixture bowler',legal:0,runs:0,wickets:0};x.legal+=Number(b.isLegalDelivery);x.runs+=b.runs+(b.isLegalDelivery?0:b.extras);x.wickets+=Number(b.wicket);return m;},{})).map(x=>({...x,overs:Math.floor(x.legal/6)+'.'+x.legal%6}));
+    const board={match,innings:[{inningsNumber:match.currentInnings,battingTeam:teams[0].name,runs:bs.reduce((n,b)=>n+b.runs+b.extras,0),wickets:bs.filter(b=>b.wicket).length,legalBalls:legal,overs:Math.floor(legal/6)+'.'+legal%6,extras:{total:bs.reduce((n,b)=>n+b.extras,0)},batting:bat,bowling:bowl,currentOver:bs.filter(b=>b.over===bs.at(-1)?.over)}]};
+    return json(res,200,p.endsWith('snapshot')?{matchId:'demo',lastSeq:balls.length,savedAt:new Date().toISOString(),scoreboard:board}:board);
+  }
+  if(p==='/api/admin/overview'&&auth(req)?.role==='Admin')return json(res,200,{teams:2,players:10,fans:users.size-1,admins:1,scheduled:0,live:1,completed:0,balls:balls.length,predictions:predictions.size,chatMessages:messages.length,pendingCommentary:0,completedCommentary:balls.length,pushSubscriptions:0});
+  if(p==='/api/admin/ai-status'&&auth(req)?.role==='Admin')return json(res,200,{provider:'Fixture',fallbackProvider:'',backgroundEnabled:false,groqConfigured:false,geminiConfigured:false,groq:{},gemini:{}});
+  if(p==='/api/push/subscriptions'&&auth(req))return json(res,200,[]);
+  if(p==='/api/push/config')return json(res,200,{enabled:false,publicKey:null});
   if(p==='/api/matches/demo/balls')return json(res,200,{balls:balls.filter(b=>b.seq>Number(u.searchParams.get('since')||0))});
   if(p==='/api/auth/signup'){
     const b=await body(req);if(users.has(b.email))return bad(res,409,'Email in use');
@@ -52,6 +62,7 @@ const server=http.createServer(async(req,res)=>{
     const key=user.id+':'+b.innings+':'+b.over;if(predictions.has(key)||balls.some(x=>x.innings===b.innings&&x.over>=b.over))return bad(res,409,'Over already started or prediction exists.');
     const pred={id:predictions.size+1,matchId:'demo',...b,points:0,isScored:false,userId:user.id,userName:user.name};predictions.set(key,pred);return json(res,201,pred);
   }
+  if(p==='/api/matches/demo/chat'&&method==='GET')return auth(req)?json(res,200,messages):bad(res,401,'No token');
   if(p==='/api/matches/demo/chat'){
     const user=auth(req),b=await body(req);if(!user)return bad(res,401,'No token');
     const now=Date.now(),times=(chatTimes.get(user.id)||[]).filter(t=>now-t<10000);if(times.length>=5)return bad(res,429,'Rate limited');times.push(now);chatTimes.set(user.id,times);

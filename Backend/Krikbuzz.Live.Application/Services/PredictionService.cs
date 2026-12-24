@@ -17,9 +17,17 @@ public class PredictionService(IPredictionRepository predictions, IMatchReposito
             if (match.Status == MatchStatus.Completed || dto.Innings < match.CurrentInnings || dto.Innings > lastInnings
                 || dto.Over > match.OversPerInnings)
                 throw AppException.Conflict("Predictions are not open for that over.");
-            var innings = (await matches.InningsAsync(matchId, dto.Innings, dto.Innings, ct)).FirstOrDefault();
-            if (innings is not null && (await matches.InningsBallsAsync(innings.Id, ct)).Any(b => b.OverNumber >= dto.Over))
-                throw AppException.Conflict("That over has already started.");
+            var current = (await matches.InningsAsync(matchId, match.CurrentInnings, match.CurrentInnings, ct)).Single();
+            var currentBalls = await matches.InningsBallsAsync(current.Id, ct);
+            var nextOver = (currentBalls.LastOrDefault()?.OverNumber ?? 0) + 1;
+            var nextInnings = match.CurrentInnings;
+            if (nextOver > match.OversPerInnings)
+            {
+                nextInnings++;
+                nextOver = 1;
+            }
+            if (nextInnings > lastInnings || dto.Innings != nextInnings || dto.Over != nextOver)
+                throw AppException.Conflict("Only the next unstarted over is open for predictions.");
             if (await predictions.ExistsAsync(userId, matchId, dto.Innings, dto.Over, ct))
                 throw AppException.Conflict("You already predicted that over.");
             var p = new Prediction { MatchId = matchId, UserId = userId, Innings = dto.Innings, Over = dto.Over, Bucket = dto.Bucket };
@@ -34,8 +42,14 @@ public class PredictionService(IPredictionRepository predictions, IMatchReposito
         var rows = (await predictions.TotalsAsync(matchId, ct))
             .OrderByDescending(r => r.Points).ThenByDescending(r => r.Correct).ThenBy(r => r.Name).ToList();
         // Ties share a rank (1, 1, 3).
-        return rows.Select(r => new LeaderboardEntryDto(
-            rows.Count(o => o.Points > r.Points || (o.Points == r.Points && o.Correct > r.Correct)) + 1,
-            r.Name, r.Points, r.Correct, r.Total)).ToList();
+        var result = new List<LeaderboardEntryDto>(rows.Count);
+        var rank = 0;
+        for (int i = 0; i < rows.Count; i++)
+        {
+            var r = rows[i];
+            if (i == 0 || rows[i-1].Points != r.Points || rows[i-1].Correct != r.Correct) rank = i + 1;
+            result.Add(new(rank, r.Name, r.Points, r.Correct, r.Total));
+        }
+        return result;
     }
 }

@@ -12,10 +12,10 @@ public record BallDto(string Type, int Seq, string MatchId, int Innings, int Ove
 }
 public record BallsResponseDto(IReadOnlyList<BallDto> Balls);
 public record MatchResponseDto(string Id, string Name, MatchStatus Status, int CurrentInnings, int TeamAId, int TeamBId,
-    int OversPerInnings, DateTime StartTime)
+    int OversPerInnings, DateTime StartTime, bool AutoSimulate = false)
 {
     public static MatchResponseDto From(Match m) =>
-        new(m.Id, m.Name, m.Status, m.CurrentInnings, m.TeamAId, m.TeamBId, m.OversPerInnings, m.StartTime);
+        new(m.Id, m.Name, m.Status, m.CurrentInnings, m.TeamAId, m.TeamBId, m.OversPerInnings, m.StartTime, m.Id == Match.DemoId || m.AutoSimulate);
 }
 public record ExtrasDto(int Wides, int NoBalls, int Byes, int LegByes, int Total);
 public record BattingDto(int PlayerId, string Name, int Runs, int Balls, int Fours, int Sixes, bool IsOut, string? Dismissal);
@@ -32,6 +32,7 @@ public class CreateMatchRequestDto
     [Range(1, int.MaxValue)] public int TeamBId { get; set; }
     [Range(1, 50)] public int OversPerInnings { get; set; } = 20;
     public DateTime StartTime { get; set; }
+    public bool AutoSimulate { get; set; }
 }
 public class UpdateMatchRequestDto
 {
@@ -66,3 +67,12 @@ public class BallInputDto
     [MaxLength(300)] public string? Commentary { get; set; }
 }
 public class SimulateRequestDto { [Range(1, 30)] public int Count { get; set; } = 1; }
+
+public class MatchControlDto
+{
+    [Required, RegularExpression("^(start|pause|resume)$")]
+    public string Action { get; set; } = "";
+}
+public record OfflineScorecardDto(string MatchId, int LastSeq, DateTime SavedAt, ScoreboardDto Scoreboard);
+public record AdminOverviewDto(int Teams, int Players, int Fans, int Admins, int Scheduled, int Live, int Completed,
+    long Balls, long Predictions, long ChatMessages, long PendingCommentary, long CompletedCommentary, long PushSubscriptions);

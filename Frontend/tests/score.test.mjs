@@ -54,3 +54,17 @@ test('run-out credits no wicket to bowler, dismissal applied to correct batter',
 test('bucket boundaries and illegal delivery labels',()=>{
  assert.equal(bucketFor(5),'0-5');assert.equal(bucketFor(6),'6-10');assert.equal(bucketFor(10),'6-10');assert.equal(bucketFor(11),'11+');assert.equal(ballLabel(make(1,{runs:4,extras:1,extraType:'NoBall'})),'5Nb');
 });
+test('snapshot + missed deliveries matches full replay, with no double-counting', async()=>{
+ const {scoreFromSnapshot}=await import('../src/app/models/score.models.ts');
+ const first=make(1,{runs:4}), second=make(2,{extraType:'Wide',extras:1,isLegalDelivery:false});
+ const snap={matchId:'demo',lastSeq:2,savedAt:new Date().toISOString(),scoreboard:{match:{...match,currentInnings:1,status:'Live'},innings:[{inningsNumber:1,runs:5,wickets:0,legalBalls:1,extras:{total:1},currentOver:[first,second],batting:[{playerId:1,runs:4,balls:1,fours:1,sixes:0,isOut:false,dismissal:null}],bowling:[{playerId:12,overs:'0.1',runs:5,wickets:0}]}]}};
+ const state=scoreFromSnapshot(snap);
+ assert.equal(state.seq,2);assert.equal(state.innings[1].runs,5);assert.equal(state.innings[1].bowling[12].legal,1);
+ assert.equal(applyBall(state,second,match),state);
+ const next=make(3,{runs:2});
+ const resumed=applyBall(state,next,match);
+ const all=[first,second,next].reduce(add,emptyScore());
+ assert.equal(resumed.innings[1].runs,all.innings[1].runs);assert.equal(resumed.innings[1].legal,all.innings[1].legal);
+ assert.equal(resumed.innings[1].bowling[12].runs,all.innings[1].bowling[12].runs);
+ assert.throws(()=>applyBall(state,make(4),match),/Sequence gap/);
+});

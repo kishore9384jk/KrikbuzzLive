@@ -1,0 +1,3 @@
+Clients: 50; common balls: #2–#4
+Worst arrival spread: 10.6 ms; worst createdAt-to-arrival: 80.5 ms (synchronized clocks required).
+PASS: 50 real WebSocket connections, sub-second fan-out, ordered reconnect replay #5–#7.

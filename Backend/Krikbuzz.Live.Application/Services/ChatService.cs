@@ -2,11 +2,21 @@ using Microsoft.Extensions.Logging;
 
 namespace Krikbuzz.Live.Application.Services;
 
-public interface IChatService { Task<ChatMessageDto> SendAsync(string matchId, Guid userId, string text, CancellationToken ct); }
+public interface IChatService
+{
+    Task<ChatMessageDto> SendAsync(string matchId, Guid userId, string text, CancellationToken ct);
+    Task<List<ChatMessageDto>> HistoryAsync(string matchId, long? since, int take, CancellationToken ct);
+}
 
 public class ChatService(IMatchRepository matches, IUserRepository users, IChatRepository chat,
     IChatModerationService moderation, IRealtimeService realtime, IChatRateLimiter limiter, ILogger<ChatService> log) : IChatService
 {
+    public async Task<List<ChatMessageDto>> HistoryAsync(string matchId, long? since, int take, CancellationToken ct)
+    {
+        if (await matches.GetAsync(matchId, ct) is null) throw AppException.NotFound("Match not found.");
+        if (since < 0 || take is < 1 or > 100) throw AppException.BadRequest("Invalid chat cursor or page size.");
+        return await chat.HistoryAsync(matchId, since, take, ct);
+    }
     public async Task<ChatMessageDto> SendAsync(string matchId, Guid userId, string text, CancellationToken ct)
     {
         if (await matches.GetAsync(matchId, ct) is null) throw AppException.NotFound("Match not found.");

@@ -11,6 +11,15 @@ using Microsoft.OpenApi.Models;
 using Serilog;
 using StackExchange.Redis;
 
+// Generate once locally. Store the private key only in user-secrets or a deployment secret store.
+if (args.Contains("--generate-vapid-keys", StringComparer.Ordinal))
+{
+    var keys = WebPush.VapidHelper.GenerateVapidKeys();
+    Console.WriteLine($"Push:PublicKey = {keys.PublicKey}");
+    Console.WriteLine($"Push:PrivateKey = {keys.PrivateKey}");
+    return;
+}
+
 var builder = WebApplication.CreateBuilder(args);
 var config = builder.Configuration;
 var services = builder.Services;
@@ -23,6 +32,17 @@ services.AddOptions<JwtOptions>().Bind(config.GetSection("Jwt"))
         "Configure valid JWT issuer, audience and lifetimes.").ValidateOnStart();
 services.Configure<KeyStorageOptions>(config.GetSection("KeyStorage"));
 services.Configure<GeminiOptions>(config.GetSection("Gemini"));
+services.Configure<GroqOptions>(config.GetSection("Groq"));
+services.Configure<AiOptions>(config.GetSection("AI"));
+services.Configure<PushOptions>(config.GetSection("Push"));
+services.AddSingleton<AiQuotaGate>();
+services.AddSingleton(sp => sp.GetRequiredService<IOptions<PushOptions>>().Value);
+services.AddScoped<IWicketSubscriptionRepository, WicketSubscriptionRepository>();
+services.AddScoped<IAdminMetricsRepository, AdminMetricsRepository>();
+services.AddScoped<WicketSubscriptionService>();
+services.AddHttpClient("wicket-push", c => c.Timeout = TimeSpan.FromSeconds(15))
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+services.AddHostedService<WicketPushBackgroundService>();
 services.Configure<SimulatorOptions>(config.GetSection("Simulator"));
 
 // SQL Server Express is the default. SQLite is an explicit development/test option only.
@@ -83,8 +103,7 @@ services.AddScoped<ICommentaryService, CommentaryService>();
 services.AddScoped<SummaryCommentaryService>();
 services.AddScoped<InningsInsightService>();
 services.AddScoped<IAskMatchService, AskMatchService>();
-services.AddHttpClient<IAIService, GeminiAIService>((sp, http) =>
-    http.Timeout = TimeSpan.FromSeconds(sp.GetRequiredService<IOptions<GeminiOptions>>().Value.TimeoutSeconds));
+services.AddHttpClient<IAIService, ProviderAIService>(http => http.Timeout = Timeout.InfiniteTimeSpan);
 
 services.AddSingleton<KeyRotationService>();
 services.AddHostedService(sp => sp.GetRequiredService<KeyRotationService>());

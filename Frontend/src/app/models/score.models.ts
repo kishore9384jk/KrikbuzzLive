@@ -1,4 +1,4 @@
-import type { Ball, Bucket, Match } from './api.models';
+import type { Ball, Bucket, Match, Snapshot } from './api.models';
 export interface Batter { id: number; runs: number; balls: number; fours: number; sixes: number; out: boolean; dismissal?: string }
 export interface Bowler { id: number; legal: number; runs: number; wickets: number }
 export interface Innings { number: number; runs: number; wickets: number; legal: number; extras: number; batting: Record<number, Batter>; bowling: Record<number, Bowler>; currentOver: Ball[] }
@@ -57,4 +57,18 @@ export function nextPrediction(state: ScoreState, limit: number, demo: boolean):
   if (over <= limit) return { innings: state.current, over };
   if (demo || state.current % 2 === 1) return { innings: state.current + 1, over: 1 };
   return null;
+}
+
+// Seed from the server's atomic snapshot. Never replay deliveries at or below lastSeq into these totals.
+export function scoreFromSnapshot(snapshot: Snapshot): ScoreState {
+  const innings: Record<number, Innings> = {};
+  for (const i of snapshot.scoreboard.innings) {
+    innings[i.inningsNumber] = {
+      number:i.inningsNumber, runs:i.runs, wickets:i.wickets, legal:i.legalBalls,
+      extras:i.extras.total, currentOver:i.currentOver,
+      batting:Object.fromEntries(i.batting.map(b=>[b.playerId,{id:b.playerId,runs:b.runs,balls:b.balls,fours:b.fours,sixes:b.sixes,out:b.isOut,dismissal:b.dismissal??undefined}])),
+      bowling:Object.fromEntries(i.bowling.map(b=>{const [over,ball]=b.overs.split('.').map(Number);return [b.playerId,{id:b.playerId,legal:over*6+(ball||0),runs:b.runs,wickets:b.wickets}];}))
+    };
+  }
+  return {seq:snapshot.lastSeq,current:snapshot.scoreboard.match.currentInnings,innings,completed:snapshot.scoreboard.match.status==='Completed',recent:[]};
 }

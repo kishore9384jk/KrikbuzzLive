@@ -1,0 +1,73 @@
+<section class="page-shell admin-shell">
+  <div class="admin-title"><div><a routerLink="/matches" class="breadcrumb">← Match centre</a><h1>Admin dashboard</h1><p class="muted">Manage the tournament, live delivery controls and platform health.</p></div><button class="button outline" [disabled]="loading()||busy()" (click)="load()">↻ Refresh data</button></div>
+  <div class="admin-layout">
+    <aside class="panel admin-nav" aria-label="Admin sections">
+      @for(t of tabs;track t.id){<button [class.selected]="tab()===t.id" [attr.aria-pressed]="tab()===t.id" (click)="switch(t.id)"><span aria-hidden="true">{{t.icon}}</span>{{t.label}}</button>}
+      <a routerLink="/matches/demo">↗ Open demo match</a>
+    </aside>
+    <div class="admin-content">
+      @if(error()){<div class="alert error" role="alert">{{error()}}</div>}
+      @if(result()){<div class="alert success" role="status">{{result()}}</div>}
+      @if(loading()&&!overview()){<div class="panel state" role="status"><span class="spinner"></span> Loading dashboard…</div>}
+      @switch(tab()){
+        @case('overview'){
+          <div class="admin-metrics">@for(m of metrics();track m.label){<article class="panel metric-card"><div class="row-between"><span>{{m.label}}</span><span class="metric-icon" aria-hidden="true">{{m.icon}}</span></div><strong>{{m.value|number}}</strong><small>{{m.detail}}</small></article>}</div>
+          @if(overview();as o){<div class="panel admin-section"><div class="row-between"><h2>Match activity</h2><button class="text-button" (click)="switch('matches')">Manage matches →</button></div><div class="activity-bars">@for(row of [{label:'Live',value:o.live},{label:'Scheduled',value:o.scheduled},{label:'Completed',value:o.completed}];track row.label){<div><div class="row-between"><span>{{row.label}}</span><b>{{row.value}}</b></div><div class="progress-track"><i [style.width.%]="100*row.value/(o.live+o.scheduled+o.completed||1)"></i></div></div>}</div><div class="admin-mini-grid"><div><b>{{o.teams}}</b><span>Teams</span></div><div><b>{{o.players}}</b><span>Players</span></div><div><b>{{o.chatMessages}}</b><span>Messages</span></div><div><b>{{o.pushSubscriptions}}</b><span>Push subscriptions</span></div></div></div>}
+          <div class="panel admin-section"><div class="row-between"><h2>Recent matches</h2><button class="button primary small" (click)="switch('matches')">+ Create match</button></div>@for(m of matches().slice(0,6);track m.id){<div class="admin-match-line"><div><b>{{m.name}}</b><small>{{m.startTime|date:'medium'}} · {{m.oversPerInnings}} overs</small></div><span class="status-pill" [class.is-live]="m.status==='Live'">{{m.status}}</span><button class="button outline small" (click)="switch('matches');select(m)">Manage</button></div>}@empty{<p class="muted">No matches available.</p>}</div>
+        }
+        @case('matches'){
+          <div class="panel admin-section"><h2>Create a match</h2><p class="muted small">Choose two registered squads and a local start time. The server receives UTC.</p>
+            <form #create="ngForm" (ngSubmit)="createMatch()" class="admin-form">
+              <div class="full"><label for="match-name">Match name</label><input id="match-name" name="name" [(ngModel)]="matchForm.name" required minlength="3" maxlength="120" placeholder="e.g. Chennai vs Mumbai"></div>
+              <div><label for="team-a">Team A · bats first</label><select id="team-a" name="teamA" [(ngModel)]="matchForm.teamAId" required><option [ngValue]="0" disabled>Select team</option>@for(t of teams();track t.id){<option [ngValue]="t.id">{{t.name}}</option>}</select></div>
+              <div><label for="team-b">Team B</label><select id="team-b" name="teamB" [(ngModel)]="matchForm.teamBId" required><option [ngValue]="0" disabled>Select team</option>@for(t of teams();track t.id){<option [ngValue]="t.id" [disabled]="t.id===matchForm.teamAId">{{t.name}}</option>}</select></div>
+              <div><label for="match-overs">Overs per innings</label><input id="match-overs" name="overs" type="number" [(ngModel)]="matchForm.oversPerInnings" min="1" max="50" required></div>
+              <div><label for="match-start">Scheduled start</label><input id="match-start" name="start" type="datetime-local" [(ngModel)]="matchForm.startTime" required></div>
+              <label class="check-label full"><input type="checkbox" name="auto" [(ngModel)]="matchForm.autoSimulate"> Automatically start and simulate deliveries</label>
+              <button class="button primary full" [disabled]="create.invalid||busy()||!matchForm.teamAId||!matchForm.teamBId||matchForm.teamAId===matchForm.teamBId">Schedule match</button>
+            </form>
+            @if(teams().length<2){<p class="alert warning">Create at least two teams first. <button class="text-button" (click)="switch('teams')">Add teams</button></p>}
+          </div>
+          <div class="panel admin-section"><h2>Manage matches</h2><div class="filter-row"><input aria-label="Search matches" placeholder="Search matches" [ngModel]="search()" (ngModelChange)="search.set($event)"><select aria-label="Filter status" [ngModel]="filter()" (ngModelChange)="filter.set($event)">@for(s of ['All','Live','Scheduled','Completed'];track s){<option>{{s}}</option>}</select></div>
+            @for(m of filtered();track m.id){<div class="admin-match-line" [class.current-match]="selected()?.id===m.id"><div><b>{{m.name}}</b><small>{{team(m.teamAId)?.shortName}} vs {{team(m.teamBId)?.shortName}} · {{m.oversPerInnings}} overs</small></div><span class="status-pill" [class.is-live]="m.status==='Live'">{{m.status}}</span><button class="button outline small" [disabled]="busy()" (click)="select(m)">Manage</button></div>}@empty{<p class="muted">No matching fixtures.</p>}
+          </div>
+          @if(selected();as m){
+            <div class="panel admin-section admin-control"><div class="row-between"><div><h2>{{m.name}}</h2><p class="muted small">{{m.status}} · {{m.autoSimulate?'Automatic deliveries':'Manual control'}}</p></div><a class="button outline small" [routerLink]="['/matches',m.id]">View match ↗</a></div>
+              @if(detailError()){<p class="alert error">{{detailError()}}</p>}
+              <div class="action-row">
+                @if(m.status==='Scheduled'){<button class="button primary" [disabled]="busy()" (click)="control('start')">Start match</button>}
+                @if(m.status!=='Completed'&&m.id!=='demo'){<button class="button outline" [disabled]="busy()" (click)="control(m.autoSimulate?'pause':'resume')">{{m.autoSimulate?'Pause simulation':'Resume simulation'}}</button>}
+                <button class="button outline" [disabled]="busy()" (click)="select(m)">Refresh score</button>
+              </div>
+              <form #editForm="ngForm" (ngSubmit)="edit()" class="admin-form"><div><label for="edit-name">Edit match name</label><input id="edit-name" name="editName" [(ngModel)]="editName" required minlength="3" maxlength="120"></div><div><label for="edit-start">Start time</label><input id="edit-start" name="editStart" type="datetime-local" [(ngModel)]="editStart" required [disabled]="m.status!=='Scheduled'"></div><button class="button outline full" [disabled]="editForm.invalid||busy()">Save details</button></form>
+              @if(m.status!=='Completed'){
+                <div class="admin-divider"></div><h3>Simulate deliveries</h3><form #sim="ngForm" (ngSubmit)="simulate()" class="inline-form"><div><label for="count">Number of deliveries (1–30)</label><input id="count" type="number" name="count" [(ngModel)]="count" min="1" max="30" required></div><button class="button primary" [disabled]="sim.invalid||busy()">Simulate deliveries</button></form>
+                @if(board()&&!m.autoSimulate&&m.status==='Live'){
+                  <div class="admin-divider"></div><h3>Record a ball manually</h3><p class="muted small">Innings {{board()?.match?.currentInnings}} · {{activeInnings()?.runs}}/{{activeInnings()?.wickets}} ({{activeInnings()?.overs}})</p>
+                  <form #manualForm="ngForm" (ngSubmit)="manual()" class="admin-form">
+                    <div><label for="batter">Batter</label><select id="batter" name="batter" [(ngModel)]="ballForm.batsmanId" required>@for(p of batters();track p.id){<option [ngValue]="p.id">{{p.name}}</option>}</select></div>
+                    <div><label for="bowler">Bowler</label><select id="bowler" name="bowler" [(ngModel)]="ballForm.bowlerId" required>@for(p of bowlers();track p.id){<option [ngValue]="p.id">{{p.name}}</option>}</select></div>
+                    <div><label for="runs">Bat runs</label><input id="runs" name="runs" type="number" [(ngModel)]="ballForm.runs" min="0" max="6" required></div>
+                    <div><label for="extraType">Extra type</label><select id="extraType" name="extraType" [(ngModel)]="ballForm.extraType" (ngModelChange)="extraChanged()">@for(t of ['None','Wide','NoBall','Bye','LegBye'];track t){<option>{{t}}</option>}</select></div>
+                    <div><label for="extras">Extras</label><input id="extras" name="extras" type="number" min="0" max="7" [(ngModel)]="ballForm.extras" required [disabled]="ballForm.extraType==='None'"></div>
+                    <label class="check-label"><input type="checkbox" name="wicket" [(ngModel)]="ballForm.wicket"> Wicket</label>
+                    @if(ballForm.wicket){<div><label for="wicketType">Dismissal type</label><select id="wicketType" name="dismissal" [(ngModel)]="ballForm.wicketType" required>@for(t of ['Bowled','Caught','Lbw','RunOut','Stumped','HitWicket','ObstructingField'];track t){<option>{{t}}</option>}</select></div><div><label for="dismissed">Dismissed player</label><select id="dismissed" name="dismissed" [(ngModel)]="ballForm.dismissedPlayerId"><option [ngValue]="null">Selected batter</option>@for(p of batters();track p.id){<option [ngValue]="p.id">{{p.name}}</option>}</select></div>}
+                    <button class="button primary full" [disabled]="manualForm.invalid||busy()||!ballForm.batsmanId||!ballForm.bowlerId">Record delivery</button>
+                  </form>
+                }@else if(m.autoSimulate){<p class="muted small">Pause automatic simulation on a non-demo match to enter manual deliveries.</p>}
+              }
+            </div>
+          }
+        }
+        @case('teams'){
+          <div class="panel admin-section"><h2>Register a team</h2><p class="muted small">Enter exactly 11 players in batting order. Players 7–11 are the bowlers for simulated matches.</p><form #tf="ngForm" (ngSubmit)="createTeam()" class="admin-form"><div class="full"><label for="team-name">Team name</label><input id="team-name" name="teamName" [(ngModel)]="teamForm.name" required minlength="2" maxlength="80"></div><div><label for="short-name">Short code</label><input id="short-name" name="short" [(ngModel)]="teamForm.shortName" required minlength="2" maxlength="6" placeholder="CHE"></div><div><label for="country">Country or region</label><input id="country" name="country" [(ngModel)]="teamForm.country" required minlength="2" maxlength="60"></div>@for(player of teamForm.players;track $index){<div><label [for]="'player-'+$index">Player {{$index+1}} · {{$index<6?'Batter':'Bowler'}}</label><input [id]="'player-'+$index" [name]="'player-'+$index" [(ngModel)]="teamForm.players[$index]" required maxlength="80" placeholder="Full name"></div>}<button class="button primary full" [disabled]="tf.invalid||busy()">Create team</button></form></div>
+          <div class="panel admin-section"><h2>Registered squads ({{teams().length}})</h2>@for(t of teams();track t.id){<details class="squad"><summary><span class="team-circle">{{t.shortName}}</span><span><b>{{t.name}}</b><small>{{t.country}} · {{t.players.length}} players</small></span></summary><ol class="squad-list">@for(p of t.players;track p.id){<li>{{p.name}} <small>{{p.role}}</small></li>}</ol></details>}@empty{<p class="muted">No teams yet.</p>}</div>
+        }
+        @case('operations'){
+          @if(ai();as a){<div class="panel admin-section"><div class="row-between"><h2>AI provider diagnostics</h2><span class="status-pill">{{a.backgroundEnabled?'Background on':'Background off'}}</span></div><p class="muted">Primary: {{a.provider}} · Fallback: {{a.fallbackProvider||'None'}}</p><div class="admin-mini-grid providers">@for(p of [{name:'Groq',configured:a.groqConfigured,status:a.groq},{name:'Gemini',configured:a.geminiConfigured,status:a.gemini}];track p.name){<div><h3>{{p.name}}</h3><span>{{p.configured?'Configured':'Not configured'}}</span><dl><dt>Last status</dt><dd>{{statusValue(p.status,'lastStatus')}}</dd><dt>Requests / minute</dt><dd>{{statusValue(p.status,'requestsLastMinute')}}</dd><dt>Requests / 24h</dt><dd>{{statusValue(p.status,'requestsLast24Hours')}}</dd><dt>Cooldown until</dt><dd>{{statusValue(p.status,'blockedUntil')}}</dd></dl></div>}</div><p class="alert warning">A configured provider is not proof of a successful AI request. API keys and quotas are managed on the backend.</p></div>}
+          <div class="panel admin-section"><h2>Manage account role</h2><p class="muted small">Use a known user GUID from the backend. Changes are enforced by the server; an existing JWT may remain valid until expiry.</p><form #rf="ngForm" (ngSubmit)="changeRole()"><label for="user-id">User ID (GUID)</label><input id="user-id" name="userId" [(ngModel)]="roleId" required pattern="[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"><label for="role">New role</label><select id="role" name="role" [(ngModel)]="role"><option>Fan</option><option>Admin</option></select><button class="button primary wide" [disabled]="rf.invalid||busy()">Update role</button></form></div>
+        }
+      }
+    </div>
+  </div>
+</section>

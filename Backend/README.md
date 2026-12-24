@@ -1,185 +1,169 @@
-# Krikbuzz Live — Clean Architecture backend
+# Krikbuzz Live — backend v2 (Angular dashboard-ready)
 
-ASP.NET Core **.NET 10**, EF Core / SQL Server Express, Repository Pattern, application service layer, JWT Bearer authentication with RSA/JWKS, native WebSocket + SignalR, continuous demo simulator, persistent predictions/chat and Gemini AI integration.
+ASP.NET Core / .NET 10, Clean Architecture, SQL Server Express, EF Core, repository and application service layers, RS256 JWT Bearer and public JWKS, native WebSocket ball feed, SignalR chat, optional Redis relay, Groq/Gemini AI gateway, match management and browser Web Push support. This ZIP is **backend only**; the upgraded Angular frontend is a separate phase.
 
-This is the **replacement backend** for the Angular client delivered separately. Its existing proxy targets and DTO contract are unchanged. Do not start the old backend and this one on the same port.
+## 1. Upgrade the previous project without losing data
 
-## Quick start — Windows, Visual Studio / SQL Server Express
-
-1. Install .NET 10 SDK and SQL Server Express. Start SQL Server (`SQLEXPRESS`) in Windows Services, and ensure your Windows account can authenticate and create the database. In Visual Studio, open `Krikbuzz.Live.Backend.sln` and select **Krikbuzz.Live.API** as startup project.
-2. The default connection is already configured in `Krikbuzz.Live.API/appsettings.json`. The doubled backslash is JSON escaping, not a different server name:
-
-```json
-{
-  "ConnectionStrings": {
-    "Default": "Server=localhost\\SQLEXPRESS;Database=KrikbuzzLive;Trusted_Connection=True;TrustServerCertificate=True;Encrypt=True;MultipleActiveResultSets=False"
-  }
-}
-```
-
-The database name **KrikbuzzLive** was chosen to keep the clean schema separate from the earlier backend. Never point this new migration at an existing incompatible database. The local development connection trusts the development SQL certificate; for non-local/production SQL Server, configure valid TLS certificates and set TrustServerCertificate=False.
-
-3. Configure secrets. In PowerShell, from the solution root:
-
-```powershell
-cd Krikbuzz.Live.API
-dotnet user-secrets set "Admin:Email" "your-admin@example.com"
-dotnet user-secrets set "Admin:Password" "<your strong 10+ character password>"
-dotnet user-secrets set "Gemini:ApiKey" "<your actual Gemini API key>"
-dotnet user-secrets set "Gemini:Model" "<a Gemini model ID available to your API key>"
-dotnet dev-certs https --trust
-dotnet run --launch-profile Krikbuzz.Live.API
-```
-
-Do not literally use the placeholder passwords or keys. Passwords need upper/lowercase letters, a digit, and a symbol; signup always creates a **Fan**. The configured admin is seeded on first startup if the email does not exist. An existing fan email is deliberately NOT elevated automatically. There is no hardcoded administrator password or Gemini credential. If a configured model is unavailable, Ask uses narrow deterministic facts; background AI work stays pending; chat fails closed with HTTP 503.
-
-4. The generated SQL Server migration `InitialCreate` is included. By default the app automatically creates/migrates the schema and seeds the fictional Coastal Comets vs Summit Falcons match `demo`. The match begins automatically every ~2 seconds. You do not need to manually create all the tables in SSMS. For manual schema setup, run `database/InitialCreate.sql` against a **new selected database** (e.g., create and select KrikbuzzLive first); application startup still seeds the demo, signing key and optional admin. The idempotent script and migration were generated/checked with EF Core; executing them against actual SQL Server Express still requires your Windows instance.
-
-5. Start the separate Angular project using `npm ci` and `npm start`. Its existing `proxy.conf.json` sends `/api/**`, `/ws` and `/hubs/**` to the unchanged backend HTTP port **5080**. Frontend at http://localhost:4200. API health at http://localhost:5080/api/health. Development Swagger at https://localhost:7080/swagger. Sign in via the Angular UI or use Swagger **Authorize** with the access token only.
-
-## Build and verification
-
-From the solution root:
+1. Back up your existing `KrikbuzzLive` database in SSMS; stop the old API. Keep the old source until the replacement works.
+2. Extract this ZIP to a new directory. The default connection string still points to `localhost\SQLEXPRESS`, database `KrikbuzzLive`, Windows authentication. It is in `Krikbuzz.Live.API/appsettings.json`. If yours differs, set `ConnectionStrings:Default` in User Secrets. Do not drop the existing database.
+3. **Preserve the old protected signing key storage** (usually `Krikbuzz.Live.API/keys`, but use the actual configured `KeyStorage:Path`). Copy it securely to the replacement path and run under the same Windows account with DPAPI; the SQL SigningKeys rows refer to private-key files. Never commit those keys. If an existing database is restored on another machine, configure a managed signing-key migration/rotation; do not silently discard keys.
+4. Install .NET 10 SDK and start SQL Server Express. Open `Krikbuzz.Live.Backend.sln` in Visual Studio; select **Krikbuzz.Live.API** as startup. The prior UserSecretsId is unchanged, so local secrets (including old Gemini configuration and disabled background setting) can persist.
+5. From the Backend folder:
 
 ```powershell
 dotnet restore --locked-mode
-dotnet build --no-restore
-dotnet test --no-build --no-restore
-dotnet run --project tools/Krikbuzz.Live.LoadTest -- http://localhost:5080 50
+dotnet build
+dotnet test
 ```
 
-The load probe requires a running API and demo simulator. It opens genuine native WebSocket connections, checks sequence/order, samples three common balls across all clients, measures delays, then disconnects/reconnects one client and checks replay. Use synchronized clocks and a dedicated test environment, not a production service without authorization.
+The initial migration and the additive **AdminMatchControlsAndWicketPush** migration are included. The second adds `Matches.AutoSimulate` and `WicketSubscriptions`. No new Add-Migration is needed. Automatic initialization applies pending migrations when the API starts. Alternatively, run explicitly from the Backend folder after backing up:
 
-**Verification from development environment:** actual .NET build passed with zero warnings/errors; 31 xUnit unit/integration tests passed against a real application pipeline with isolated SQLite files and deterministic test AI. 50 real WebSocket clients also passed against actual Kestrel/SQLite and through the Angular proxy. The supplied SQL Express connection and EF migration are ready, but the Windows SQL Server Express instance and live Gemini credentials were not available here. See `docs/VERIFICATION.md`.
+```powershell
+dotnet tool install --global dotnet-ef --version 10.0.16
+dotnet ef database update --project Krikbuzz.Live.Infrastructure --startup-project Krikbuzz.Live.API
+```
 
-### Explicit SQLite development mode (optional)
+If dotnet-ef is already installed, skip the install. Visual Studio Package Manager Console equivalent: choose Infrastructure as default project and API as startup project, then `Update-Database`. Existing schema created outside EF migrations may need a manual reconciliation; **never use database deletion to bypass a migration error**. The generated idempotent SQL scripts are in `database/`.
 
-SQL Server is the default. SQLite is only an opt-in Development/test option so a machine without SQL Express can exercise the real API. Never use this setting for a production deployment.
+## 2. Configure Groq (recommended for the next local test)
+
+In the API project folder (not the solution folder):
 
 ```powershell
 cd Krikbuzz.Live.API
-$env:ASPNETCORE_ENVIRONMENT = "Development"
-$env:Database__Provider = "Sqlite"
-$env:ConnectionStrings__Default = "Data Source=krikbuzz-dev.db"
+dotnet user-secrets set "AI:Provider" "Groq"
+dotnet user-secrets set "Groq:ApiKey" "YOUR_ACTUAL_GROQ_KEY"
+dotnet user-secrets set "Groq:Model" "openai/gpt-oss-20b"
+dotnet user-secrets set "Groq:TimeoutSeconds" "30"
+dotnet user-secrets set "AI:BackgroundEnabled" "false"
+dotnet user-secrets set "AI:FallbackProvider" ""
+```
+
+Create a key at https://console.groq.com/keys. Check your live organization's model list, rate limits and billing before choosing a model. Keys are never included. If you do not have an admin in the database, set `Admin:Email` and `Admin:Password` (strong password) before startup. Credentials are only used for initial creation; changing the secret does not change an existing user's password.
+
+```powershell
 dotnet run --launch-profile Krikbuzz.Live.API
 ```
 
-Use a different key-storage directory if switching databases. To return to SQL Express stop the server and remove those process-local environment variables: `Remove-Item Env:Database__Provider,Env:ConnectionStrings__Default`. Do not mix signing key files or credentials between databases.
+API http://localhost:5080/api/health; Swagger https://localhost:7080/swagger (may need `dotnet dev-certs https --trust`); JWKS http://localhost:5080/.well-known/jwks.json. Test with a Fan JWT using Swagger or the existing Angular client. A safe chat returns **201**, abuse explicitly blocked by AI returns **422**, five attempts in ten seconds gives **429**, and provider failure gives **503** (fail closed).
 
-## Solution structure — actual separate projects
+Admin JWT: `GET /api/admin/ai-status` shows configured providers, local request counts, last status and cooldown (no keys, prompts or response bodies). Test chat before enabling background jobs.
 
-```
-Krikbuzz.Live.Backend.sln
-├── Krikbuzz.Live.Domain
-│   ├── Models/                    # User, Match, Ball, Team, Innings, Prediction, Chat, keys
-│   └── Rules/                     # Pure cricket scoring and prediction rules
-├── Krikbuzz.Live.Application
-│   ├── DTOs/                      # Request / response contracts, validation
-│   ├── Interfaces/
-│   │   └── Repositories/          # Persistence ports (no EF dependency)
-│   ├── Services/                  # Auth, Match, Ball, Prediction, Chat, Ask, AI summaries
-│   ├── Helpers/                   # Application exceptions and supporting rules
-│   ├── Configurations/            # Options
-│   └── Validators/
-├── Krikbuzz.Live.Infrastructure
-│   ├── Data/                      # AppDbContext, migration, initialization, SQL locks
-│   ├── Configurations/            # EF entity mapping, indexes, relationships
-│   ├── Repositories/              # SQL/EF implementations of application ports
-│   ├── Security/                  # RS256 key manager, JWT issuer, PBKDF2 password hash
-│   ├── Realtime/                  # Shared ordered ball stream
-│   ├── AI/                        # Gemini HTTP adapter
-│   └── BackgroundServices/        # Simulator, durable AI worker and key rotation
-├── Krikbuzz.Live.API
-│   ├── Controllers/               # Auth, matches, engagement, health, JWKS
-│   ├── Hubs/                      # Raw WebSocket, SignalR
-│   ├── Realtime/                  # Redis bridge and transport publication
-│   ├── Middleware/                # ProblemDetails, security headers
-│   ├── Security/                  # JWT claims helper
-│   └── Program.cs                 # Dependency injection / middleware composition
-├── Krikbuzz.Live.Tests            # Unit + real API/SQLite/SignalR integration
-├── tools/Krikbuzz.Live.LoadTest    # Real live WebSocket load/reconnect probe
-└── database/InitialCreate.sql      # Generated SQL Server EF migration script
-```
-
-Dependency direction: **Domain has no external project dependencies; Application depends on Domain; Infrastructure implements Application ports; API composes Application and Infrastructure.** Services do not import EF Core/DbContext or ASP.NET Identity, and controllers do not access repositories directly. DTOs are not database entities. The repository implementation is injected via its interface.
-
-```mermaid
-flowchart LR
-    A[Angular proxy] --> B[API Controllers / Hubs]
-    B --> C[Application Services]
-    C --> D[Repository Interfaces]
-    C --> E[Domain models and rules]
-    F[Infrastructure Repositories] -. implements .-> D
-    F --> G[EF Core DbContext]
-    G --> H[(SQL Server Express)]
-    B --> I[Transport adapters]
-    I --> J[WebSocket and SignalR]
-    C --> K[AI and token ports]
-    L[Gemini / RSA adapters] -. implements .-> K
-```
-
-## HTTP / WebSocket contract
-
-All JSON uses camelCase; enum strings match the Angular models. Protected routes use `Authorization: Bearer <access token>`.
-
-| Method | Route | Access / body |
-|---|---|---|
-| GET | /api/health | Open, status ok |
-| GET | /.well-known/jwks.json | Open public verification keys, no private key material |
-| POST | /api/auth/signup | {email,password,name}; returns token, user, refreshToken, expiresAt |
-| POST | /api/auth/login | {email,password}; same auth response |
-| POST | /api/auth/refresh | {refreshToken}; rotates token |
-| POST | /api/auth/logout | {refreshToken}; revokes refresh token |
-| GET | /api/auth/me | Authenticated |
-| GET | /api/matches | Open |
-| GET | /api/matches/{id} | Scoreboard (match + current innings pair) |
-| GET | /api/matches/{id}/balls?since=0 | {balls:[...]} ordered by seq |
-| WS | /ws?matchId=demo&since=0 | Open; ball and commentary messages |
-| POST | /api/matches/{id}/predictions | Fan; {innings,over,bucket} |
-| GET | /api/matches/{id}/leaderboard | Open |
-| POST | /api/matches/{id}/chat | Authenticated; {text} |
-| Hub | /hubs/chat | Authenticated SignalR; invoke JoinMatch(matchId), event chat |
-| Hub | /hubs/match | Open SignalR group and StreamBalls(matchId,since) |
-| POST | /api/matches/{id}/ask | Open; {question}, {answer} |
-| POST | /api/matches/{id}/simulate | Admin; {count:1..30} |
-| GET | /api/matches/{id}/innings/{innings}/summary | Open; {innings,highlights:[3],aiGenerated} |
-| GET/POST | /api/teams | Open GET / Admin POST |
-| POST/PUT | /api/matches or /api/matches/{id} | Admin match create/update |
-| POST | /api/matches/{id}/balls | Admin manual delivery (validated) |
-| POST | /api/admin/users/{id}/role | Admin; {role:"Fan" or "Admin"} |
-
-Example native frame:
-```json
-{"type":"ball","seq":42,"matchId":"demo","innings":1,"over":6,"ball":3,"runs":4,"extras":0,"extraType":"None","isLegalDelivery":true,"wicket":false,"wicketType":null,"batsmanId":1,"bowlerId":15,"dismissedPlayerId":null,"commentary":"FOUR! Finds the boundary.","createdAt":"2026-12-22T10:00:00Z"}
-```
-Delayed AI update: `{"type":"commentary","matchId":"demo","ballSeq":42,"commentary":"Over 6, delivery 3: FOUR! Four runs off the bat."}`. Ball seq stays the same. Commentary never increments score.
-
-### Authentication and JWKS
-
-- PasswordHash is generated with ASP.NET Core Identity's password hasher (salted PBKDF2). Database never contains raw passwords.
-- Access JWT is RS256 (asymmetric RSA-3072); contains sub, name, role, jti, iss, aud and exp. The header contains kid. API validates issuer, audience, lifetime, algorithm and signature against the same in-process public key set as JWKS.
-- JWKS controller publishes kty, use, alg, kid, n and e only. Private signing keys are Data Protection ciphertext on disk; the database stores public key and a protected-file reference. No per-user JWT bearer access tokens are persisted on the server. Rotating refresh tokens have cryptographically random values, SHA-256 hashes in SQL and replay detection.
-- Windows uses DPAPI by default for Data Protection keys unless you configure a certificate. Linux Development logs an unencrypted key-ring warning without a certificate; production Linux requires a certificate. In production configure a secure shared persistent key volume and certificate, TLS, protected DB credentials, trusted proxy headers and proper allowed origins. All replicas must share database and signing keys/certificate. Secure key directory is not included in the ZIP.
-- Already-issued access tokens continue to work until expiry (15 minutes, with 30-second allowed clock skew) after logout/role change. Do not interpret refresh-token revocation as immediate access-token revocation.
-
-### Realtime correctness and scale
-
-Each delivery and its seq are persisted within a per-match SQL transaction protected by sp_getapplock and a unique (MatchId, Seq) index. Over scoring and innings state/summary are committed atomically. The SQL table is authoritative. The shared tailer subscribes before replay, replays ordered rows and then drains the queued live tail, skipping duplicate seq values. A bounded subscriber queue disconnects slow clients; the next connection uses since=last confirmed seq. Per-active-match tailer, not per-client DB polling. The database has indexes for seq, innings, prediction uniqueness, and AI pending work.
-
-Optional Redis backplane:
+A one-request provider probe (stop the backend or leave background AI disabled) from the Backend directory:
 ```powershell
-dotnet user-secrets set "Redis:ConnectionString" "localhost:6379"
+.\tools\test-ai.ps1 -Provider Groq
 ```
-Configure on each instance along with the **same** SQL Server database, shared signing key storage/certificate, and distinct server port. SignalR uses Redis for cross-instance hub delivery. Raw sockets use Redis ball-wake and commentary hints; 250ms SQL polling repairs missing wakeups. Server-side chat sliding-window attempts use SQL, so the limit is shared across instances. Start one instance first to apply migrations. The Redis two-instance deployment has not been exercised here. Persisted balls are replayable, but fan chat and commentary publications are best-effort; there is no historical chat GET API in this contract.
+Use `-Provider Gemini` to verify Gemini without exposing secrets.
 
-At 100,000 fans, the initial unbounded history response and connection establishment, outbound networking, memory/file descriptors and frontend leaderboard polling become major bottlenecks. Add paginated/watermarked score snapshots, a CDN/cache/push leaderboard, partitioned match streams, bounded queues/load shedding and measured horizontal scaling. Local 50-client measurements are not production capacity claims.
+After confirming moderation and available capacity:
 
-### AI ground truth, nonblocking work
+```powershell
+dotnet user-secrets set "AI:BackgroundEnabled" "true"
+```
 
-- A ball is committed with a rule-based fallback immediately; the pending AI job is the ball row itself. A DB lease claims it, bounded concurrent workers use Gemini to select a fact-only permitted commentary line, then publish the update. Invalid/missing AI output stays pending and retries after lease expiry; no in-memory queue drops jobs on a restart. This intentionally prefers constrained AI text selection to unsafe free-form storytelling.
-- Ask uses the model to classify intent only. Final numerical/name statements are formatted deterministically from stored scorecards; never display untrusted model-rephrased facts. Unsupported/unknown requests refuse or use a narrow supported keyword fallback. Model interpretation can still misunderstand a user's phrasing; tests enforce known refusal cases and no model-provided numerical answers.
-- Moderation asks the model for a strict boolean verdict; explicit abusive verdict -> 422; anything unavailable/malformed -> 503; the 5 attempts/10 seconds SQL window counts rejected attempts too -> 429. Accepted rows persist before broadcasting.
-- G2: an innings ends with exactly three deterministic facts persisted; AI can select their importance order in the background. The endpoint exposes whether that step completed. The earlier Angular client does not yet have a dedicated summary panel.
-- Gemini API key and available model ID must be set to enable actual LLM calls. No external service availability, moderation quality, or every-ball AI completion SLA is asserted.
+Restart. Query SSMS:
 
-See docs/VERIFICATION.md for what was actually exercised and what remains to test.
+```sql
+SELECT TOP 30 Seq, Commentary, AiCommentaryGenerated
+FROM dbo.Balls
+WHERE MatchId = 'demo'
+ORDER BY Seq DESC;
+```
+
+Fallback text is immediate, and AI completion follows asynchronously, when quota is available. Existing pending balls are processed first; do not assume the newest row becomes AI-generated immediately.
+
+## 3. Gemini or optional fallback
+
+```powershell
+dotnet user-secrets set "Gemini:ApiKey" "YOUR_GEMINI_KEY"
+dotnet user-secrets set "Gemini:Model" "gemini-helium"
+dotnet user-secrets set "AI:FallbackProvider" "Gemini"
+```
+
+Set `AI:Provider` to `Gemini` to use it first (and `Groq` as fallback if desired). Empty fallback disables it. The provider gateway uses distinct request formats and parses JSON objects, with local shared rolling rate budgets, reserved slots for interactive requests, exponential cooldown on errors (including Retry-After), and optional fallback. It never retries on a tight loop. Provider status after an app restart is not persisted, and the gate is **per process**, not global across replicas. Start one background worker across replicas or divide available provider limits; the provider itself can impose lower token/rate limits. Configure actual provider limits rather than assuming sample values are guaranteed:
+
+- `AI:GroqRequestsPerMinute`, `AI:GroqRequestsPerDay`, equivalent Gemini keys.
+- `AI:ReserveInteractivePerMinute`, `AI:ReserveInteractivePerDay`.
+- `AI:BatchSize` (1–64), `AI:FlushAfterSeconds`, `AI:BackgroundMinIntervalSeconds`.
+
+The supplied limits are conservative examples based on a small testing tier, **not a capacity guarantee**. At 2.5 seconds per delivery, continuous demo generates ~34,560 balls/day. Even a full batch of 24 needs at least 1,440 commentary requests/day before summaries, chat and Ask. With small free tiers, pending jobs accumulate; never claim M6 is fully operational under an exhausted quota. Use sufficient paid capacity or another supported provider, improve batching and monitor the pending count. Constrained AI selects factual lines from permitted options; it is not unrestricted generative prose.
+
+## 4. Architecture
+
+- Domain: entities and pure score/prediction rules.
+- Application: DTOs, interfaces, services, grounded Ask, fact-bound commentary and summaries, subscription validation.
+- Infrastructure: EF Core SQL repositories, transaction locks, AI gateway, quota gate, simulator, batch work, Web Push delivery, key protection.
+- API: controllers, authentication middleware, WebSocket, SignalR, Redis relay and DI.
+- Tests: xUnit rule and API tests, mocked provider transport, WebSocket and chat tests.
+- tools: 50+ client load probe and existing proxy probe.
+
+No client-only enforcement of admin or moderation.
+
+## 5. Endpoint contract
+
+Public unless noted. All fields camelCase; enums are strings. Protected endpoints accept `Authorization: Bearer <token>`.
+
+| Method | Route | Purpose |
+|---|---|---|
+| GET | /api/health | {status:"ok"} |
+| GET | /.well-known/jwks.json | RSA public keys |
+| POST | /api/auth/signup, /api/auth/login | JWT, user, refresh token |
+| POST | /api/auth/refresh, /api/auth/logout | refresh rotation/revocation |
+| GET | /api/auth/me | authenticated user |
+| GET | /api/teams | teams and players |
+| POST | /api/teams | Admin create team: name, shortName, country, players (11 names in batting order) |
+| GET | /api/matches | all match metadata, autoSimulate |
+| GET | /api/matches/{id} | scorecard |
+| POST | /api/matches | Admin match creation: name, teamAId, teamBId, oversPerInnings, startTime (UTC ISO), autoSimulate |
+| PUT | /api/matches/{id} | Admin update name/start time/status within safe transitions |
+| POST | /api/matches/{id}/control | Admin {action:"start"\|"resume"\|"pause"} |
+| POST | /api/matches/{id}/simulate | Admin optional {count:1–30}; empty body defaults to 1 |
+| POST | /api/matches/{id}/balls | Admin manual validated delivery |
+| GET | /api/matches/{id}/balls?since=0 | {balls:[...]} all after cursor |
+| WS | /ws?matchId=demo&since=0 | native JSON ball frames with increasing seq, commentary updates |
+| POST | /api/matches/{id}/predictions | Fan {innings,over,bucket}; next unstarted over only |
+| GET | /api/matches/{id}/leaderboard | total and rank |
+| POST | /api/matches/{id}/chat | Authenticated {text}, moderated |
+| GET | /api/matches/{id}/chat?since=0&take=50 | Authenticated moderated history, optional cursor; without since latest page ascending |
+| Hub | /hubs/chat | authenticated JoinMatch, event chat |
+| Hub | /hubs/match | public match stream/group |
+| POST | /api/matches/{id}/ask | {question} -> {answer}; voice transcripts use same endpoint |
+| GET | /api/matches/{id}/innings/{innings}/summary | three stored highlights, aiGenerated |
+| GET | /api/matches/{id}/snapshot | consistent offline cache DTO: matchId, lastSeq, savedAt, scoreboard |
+| GET | /api/admin/overview | Admin counts for dashboard |
+| GET | /api/admin/ai-status | Admin, sanitized provider diagnostics |
+| POST | /api/admin/users/{id}/role | Admin role change |
+| GET | /api/push/config | public enabled + VAPID public key |
+| POST | /api/push/matches/{id} | authenticated subscribe, {endpoint,keys:{p256dh,auth}} |
+| GET | /api/push/subscriptions | authenticated own subscriptions (no endpoint or keys returned) |
+| DELETE | /api/push/subscriptions/{id} | authenticated unsubscribe own subscription |
+
+**Matchmaking:** teams must be different. A scheduled match with autoSimulate true begins when its UTC start time is due. Start enables manual deliveries; resume starts/continues automatic balls; pause stops automatic delivery but leaves match live for manual scoring. The always-live `demo` cannot be paused by Admin and loops indefinitely; non-demo matches complete after two innings. The simulator defaults to 2.5s and never awaits Gemini or push. Multiple automatic matches can increase processing load, so load-test target deployment.
+
+## 6. Web Push wicket notifications (backend)
+
+Requires secure browser origin (HTTPS or localhost), user opt-in, service worker, and VAPID pair. Generate the pair once in the API project:
+
+```powershell
+dotnet run -- --generate-vapid-keys
+dotnet user-secrets set "Push:Subject" "mailto:YOUR_CONTACT_EMAIL"
+dotnet user-secrets set "Push:PublicKey" "GENERATED_PUBLIC_KEY"
+dotnet user-secrets set "Push:PrivateKey" "GENERATED_PRIVATE_KEY"
+dotnet user-secrets set "Push:Enabled" "true"
+```
+
+Keep the private key out of screenshots/Git/Angular; keep stable across deployments and replicas. The push service polls durable per-subscription cursors for newly committed wicket deliveries and sends encrypted Web Push messages with VAPID. It uses independent background work with an atomic claim lease, bounded concurrent sends, retry after lease expiry, and removes 404/410 subscriptions. Old wickets (>5 minutes) are skipped; duplicate delivery is possible on crash, and the notification tag identifies match/seq for browser dedup. Only known public push service endpoints are accepted; redirects are disabled. Endpoints and keys should be treated as private data. At large scale replace per-subscription DB polling with partitioned fan-out workers/outbox and capacity limits. No public service is contacted unless Push is enabled and subscriptions are created.
+
+The live Angular redesign still needs to register a service worker, request permission, subscribe using the public key, call the subscription API, handle notification clicks and unsubscribe. The browser receives JSON including `notification: {title,body,tag,data:{url,matchId,seq}}`. For PWA, cache **only public scorecard snapshots** (not tokens, private chat or admin responses), show stale timestamp and recover balls from lastSeq when online. Voice Ask is the browser microphone-to-text workflow calling the existing grounded Ask endpoint. These frontend-dependent features are **not yet complete end-to-end in this backend-only ZIP**.
+
+## 7. Run tests and deployment
+
+```powershell
+dotnet test
+# with a real running backend in another terminal, from Backend:
+dotnet run --project tools/Krikbuzz.Live.LoadTest -- http://localhost:5080 50
+```
+
+Use SQL Server Express and the real API to repeat verification. Load probe is read-only; it checks 50 actual sockets, three common deliveries within 1 second and three missed-ball replays. Existing frontend Angular dev proxy routes /api, /ws and /hubs to http://localhost:5080. Public deployment must use HTTPS/WSS, a long-running backend, SQL Server/Azure SQL, production reverse proxy with WebSocket upgrades, persistent protected signing keys, correct origins and deployment secrets. Do not use localhost SQL Express from a cloud server. Enable Redis by setting `Redis:ConnectionString` on two instances with the same database, signing key storage and certificate; test cross-instance replay. Linux production requires the configured Data Protection X.509 certificate; Windows developer DPAPI key storage is tied to the Windows account.
+
+Existing initial migration is retained. See `docs/VERIFICATION.md` for current executed evidence and remaining checks.

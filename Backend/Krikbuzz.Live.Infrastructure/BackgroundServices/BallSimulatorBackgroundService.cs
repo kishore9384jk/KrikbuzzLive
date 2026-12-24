@@ -2,10 +2,8 @@ using Microsoft.Extensions.Options;
 
 namespace Krikbuzz.Live.Infrastructure.BackgroundServices;
 
-/// <summary>
-/// Every instance ticks, but the "is a ball due" check runs inside the SQL match lock,
-/// so only one instance produces each delivery and another takes over if one dies.
-/// </summary>
+/// <summary>Demo is always live; administrators may opt other matches into automatic play.
+/// Each match's due check and ball creation share its SQL transaction lock.</summary>
 public class BallSimulatorBackgroundService(IServiceScopeFactory scopes, IOptions<SimulatorOptions> options,
     ILogger<BallSimulatorBackgroundService> logger) : BackgroundService
 {
@@ -18,17 +16,28 @@ public class BallSimulatorBackgroundService(IServiceScopeFactory scopes, IOption
         {
             try
             {
-                await using var scope = scopes.CreateAsyncScope();
-                await scope.ServiceProvider.GetRequiredService<IBallService>().RecordAsync(Match.DemoId, ctx =>
-                    ctx.LastBallAt is { } last && DateTime.UtcNow - last < interval ? null : BallGenerator.Next(ctx, Random.Shared),
-                    stoppingToken);
+                List<string> ids;
+                await using (var scan = scopes.CreateAsyncScope())
+                    ids = await scan.ServiceProvider.GetRequiredService<IMatchRepository>().AutoMatchIdsAsync(DateTime.UtcNow, stoppingToken);
+                await Parallel.ForEachAsync(ids, new ParallelOptions { MaxDegreeOfParallelism = 4, CancellationToken = stoppingToken },
+                    async (id, ct) =>
+                    {
+                        try
+                        {
+                            await using var scope = scopes.CreateAsyncScope();
+                            await scope.ServiceProvider.GetRequiredService<IBallService>().RecordAsync(id, ctx =>
+                            {
+                                if (id != Match.DemoId && (!ctx.Match.AutoSimulate ||
+                                    (ctx.Match.Status == MatchStatus.Scheduled && ctx.Match.StartTime > DateTime.UtcNow))) return null;
+                                return ctx.LastBallAt is { } last && DateTime.UtcNow - last < interval
+                                    ? null : BallGenerator.Next(ctx, Random.Shared);
+                            }, ct);
+                        }
+                        catch (AppException e) when (e.Status == 409) { } // a concurrent delivery completed this match
+                    });
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
-            catch (Exception ex)
-            {
-                logger.LogError(ex, "Simulator tick failed");
-                await Task.Delay(1000, stoppingToken);
-            }
+            catch (Exception ex) { logger.LogError(ex, "Simulator tick failed"); await Task.Delay(1000, stoppingToken); }
         }
     }
 }

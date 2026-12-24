@@ -17,6 +17,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<ChatMessage> ChatMessages => Set<ChatMessage>();
     public DbSet<ChatRateAttempt> ChatRateAttempts => Set<ChatRateAttempt>();
     public DbSet<InningsInsight> InningsInsights => Set<InningsInsight>();
+    public DbSet<WicketSubscription> WicketSubscriptions => Set<WicketSubscription>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder builder) =>
         builder.Properties<DateTime>().HaveConversion<UtcConverter>();

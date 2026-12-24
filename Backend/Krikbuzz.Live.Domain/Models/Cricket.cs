@@ -28,6 +28,7 @@ public class Match
     public int TeamAId { get; set; }
     public int TeamBId { get; set; }
     public int OversPerInnings { get; set; } = 20;
+    public bool AutoSimulate { get; set; }
     public DateTime StartTime { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }

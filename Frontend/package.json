@@ -1,14 +1,16 @@
 {
   "name": "krikbuzz-live-frontend",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
   "scripts": {
     "start": "ng serve",
-    "build": "ng build",
+    "build": "ng build && node tools/build-pwa.mjs",
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
     "mock:api": "node tests/mock-api.mjs",
     "test:live": "node tests/live-contract.mjs",
-    "test:proxy": "node tests/proxy-contract.mjs"
+    "test:proxy": "node tests/proxy-contract.mjs",
+    "preview": "node tools/preview.mjs",
+    "test:backend-v2": "node --experimental-strip-types tests/backend-v2-contract.mjs"
   },
   "engines": {
     "node": "^22.12.0 || ^24.0.0"

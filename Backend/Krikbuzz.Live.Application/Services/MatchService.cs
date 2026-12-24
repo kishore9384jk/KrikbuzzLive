@@ -7,12 +7,14 @@ public interface IMatchService
     Task<BallsResponseDto> BallsAsync(string id, int since, CancellationToken ct);
     Task EnsureExistsAsync(string id, CancellationToken ct);
     Task<MatchResponseDto> CreateAsync(CreateMatchRequestDto dto, CancellationToken ct);
+    Task<MatchResponseDto> ControlAsync(string id, MatchControlDto dto, CancellationToken ct);
+    Task<OfflineScorecardDto> SnapshotAsync(string id, CancellationToken ct);
     Task<MatchResponseDto> UpdateAsync(string id, UpdateMatchRequestDto dto, CancellationToken ct);
     Task<List<TeamDto>> TeamsAsync(CancellationToken ct);
     Task<TeamDto> CreateTeamAsync(CreateTeamRequestDto dto, CancellationToken ct);
 }
 
-public class MatchService(IMatchRepository matches) : IMatchService
+public class MatchService(IMatchRepository matches, IDistributedLock locks) : IMatchService
 {
     public async Task<List<MatchResponseDto>> ListAsync(CancellationToken ct) =>
         (await matches.ListAsync(ct)).Select(MatchResponseDto.From).ToList();
@@ -55,13 +57,14 @@ public class MatchService(IMatchRepository matches) : IMatchService
 
     public async Task<MatchResponseDto> CreateAsync(CreateMatchRequestDto dto, CancellationToken ct)
     {
+        if (dto.StartTime == default) throw AppException.BadRequest("A scheduled start time is required.");
         if (dto.TeamAId == dto.TeamBId) throw AppException.BadRequest("Teams must be different.");
         if (await matches.TeamAsync(dto.TeamAId, ct) is null || await matches.TeamAsync(dto.TeamBId, ct) is null)
             throw AppException.BadRequest("Unknown team.");
         var match = new Match
         {
             Name = dto.Name.Trim(), TeamAId = dto.TeamAId, TeamBId = dto.TeamBId,
-            OversPerInnings = dto.OversPerInnings, StartTime = dto.StartTime.ToUniversalTime()
+            OversPerInnings = dto.OversPerInnings, StartTime = dto.StartTime.ToUniversalTime(), AutoSimulate = dto.AutoSimulate
         };
         matches.Add(match);
         matches.Add(new Innings { MatchId = match.Id, InningsNumber = 1, BattingTeamId = dto.TeamAId, BowlingTeamId = dto.TeamBId });
@@ -69,14 +72,47 @@ public class MatchService(IMatchRepository matches) : IMatchService
         return MatchResponseDto.From(match);
     }
 
-    public async Task<MatchResponseDto> UpdateAsync(string id, UpdateMatchRequestDto dto, CancellationToken ct)
-    {
-        var match = await RequireAsync(id, ct);
-        if (match.Id == Match.DemoId && dto.Status != MatchStatus.Live) throw AppException.Conflict("The demo match must stay live.");
-        (match.Name, match.Status, match.StartTime) = (dto.Name.Trim(), dto.Status, dto.StartTime.ToUniversalTime());
-        await matches.SaveAsync(ct);
-        return MatchResponseDto.From(match);
-    }
+    public Task<OfflineScorecardDto> SnapshotAsync(string id, CancellationToken ct) =>
+        locks.ExecuteAsync($"match:{id}", async () =>
+        {
+            var score = await ScoreboardAsync(id, ct);
+            return new OfflineScorecardDto(id, await matches.MaxSeqAsync(id, ct), DateTime.UtcNow, score);
+        }, ct);
+
+    public Task<MatchResponseDto> UpdateAsync(string id, UpdateMatchRequestDto dto, CancellationToken ct) =>
+        locks.ExecuteAsync($"match:{id}", async () =>
+        {
+            var match = await RequireAsync(id, ct);
+            if (match.Id == Match.DemoId && dto.Status != MatchStatus.Live) throw AppException.Conflict("The demo match must stay live.");
+            if (match.Status == MatchStatus.Completed && dto.Status != MatchStatus.Completed)
+                throw AppException.Conflict("A completed match cannot be reopened.");
+            if (match.Status == MatchStatus.Live && dto.Status == MatchStatus.Scheduled)
+                throw AppException.Conflict("A live match cannot be rescheduled; pause automatic simulation instead.");
+            if (match.Status != MatchStatus.Completed && dto.Status == MatchStatus.Completed)
+                throw AppException.Conflict("Matches complete automatically at the end of play.");
+            match.Name = dto.Name.Trim();
+            if (match.Status == MatchStatus.Scheduled) match.StartTime = dto.StartTime.ToUniversalTime();
+            match.Status = dto.Status;
+            await matches.SaveAsync(ct);
+            return MatchResponseDto.From(match);
+        }, ct);
+
+    public Task<MatchResponseDto> ControlAsync(string id, MatchControlDto dto, CancellationToken ct) =>
+        locks.ExecuteAsync($"match:{id}", async () =>
+        {
+            var match = await RequireAsync(id, ct);
+            if (match.Id == Match.DemoId && dto.Action == "pause") throw AppException.Conflict("The demo match cannot be paused.");
+            if (match.Status == MatchStatus.Completed) throw AppException.Conflict("Match already completed.");
+            switch (dto.Action)
+            {
+                case "start": match.Status = MatchStatus.Live; break;
+                case "resume": match.Status = MatchStatus.Live; match.AutoSimulate = true; break;
+                case "pause": match.AutoSimulate = false; break;
+                default: throw AppException.BadRequest("Unknown match action.");
+            }
+            await matches.SaveAsync(ct);
+            return MatchResponseDto.From(match);
+        }, ct);
 
     public async Task<List<TeamDto>> TeamsAsync(CancellationToken ct) => (await matches.TeamsAsync(ct)).Select(TeamDto.From).ToList();
 

@@ -27,6 +27,9 @@ public class ApiFactory(bool enableAiWorker = false) : WebApplicationFactory<Pro
         builder.UseEnvironment("Development");
         builder.UseSetting("Simulator:Enabled", "false");
         builder.UseSetting("AI:BackgroundEnabled", enableAiWorker ? "true" : "false");
+        builder.UseSetting("AI:BatchSize", "1");
+        builder.UseSetting("AI:FlushAfterSeconds", "1");
+        builder.UseSetting("Push:Enabled", "false");
         if (enableAiWorker)
         {
             builder.UseSetting("Gemini:ApiKey", "fixture-not-a-real-key");

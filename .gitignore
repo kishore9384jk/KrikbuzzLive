@@ -1,34 +1,25 @@
-# ASP.NET Core
+# Backend
 **/bin/
 **/obj/
 **/.vs/
-*.user
-*.suo
-TestResults/
+**/keys/
+**/TestResults/
+**/logs/
 
-# Angular
+# Frontend
 **/node_modules/
 **/.angular/
 **/dist/
-coverage/
+**/coverage/
 
-# Secrets and signing keys
-.env
-.env.*
-**/keys/
+# Secrets and local files
+*.key
 *.pem
 *.pfx
-*.key
-
-# Local configuration
-appsettings.Local.json
-*.local
-
-# Database files
+*.db
 *.mdf
 *.ldf
-*.db
-*.bak
-
-# Logs
-*.log
+.env
+.env.*
+secrets.json
+V1Backup/

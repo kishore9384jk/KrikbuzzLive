@@ -256,6 +256,9 @@ namespace Krikbuzz.Live.Infrastructure.Data.Migrations
                         .HasMaxLength(40)
                         .HasColumnType("nvarchar(40)");
 
+                    b.Property<bool>("AutoSimulate")
+                        .HasColumnType("bit");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
 
@@ -519,6 +522,61 @@ namespace Krikbuzz.Live.Infrastructure.Data.Migrations
                     b.ToTable("Users");
                 });
 
+            modelBuilder.Entity("Krikbuzz.Live.Domain.Models.WicketSubscription", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Auth")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Endpoint")
+                        .IsRequired()
+                        .HasMaxLength(2048)
+                        .HasColumnType("nvarchar(2048)");
+
+                    b.Property<string>("EndpointHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<int>("LastSeq")
+                        .HasColumnType("int");
+
+                    b.Property<string>("MatchId")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<DateTime>("NextAttemptAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("P256dh")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MatchId");
+
+                    b.HasIndex("NextAttemptAt");
+
+                    b.HasIndex("UserId", "MatchId", "EndpointHash")
+                        .IsUnique();
+
+                    b.ToTable("WicketSubscriptions");
+                });
+
             modelBuilder.Entity("Krikbuzz.Live.Domain.Models.Ball", b =>
                 {
                     b.HasOne("Krikbuzz.Live.Domain.Models.Player", null)
@@ -652,6 +710,21 @@ namespace Krikbuzz.Live.Infrastructure.Data.Migrations
 
             modelBuilder.Entity("Krikbuzz.Live.Domain.Models.RefreshToken", b =>
                 {
+                    b.HasOne("Krikbuzz.Live.Domain.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Krikbuzz.Live.Domain.Models.WicketSubscription", b =>
+                {
+                    b.HasOne("Krikbuzz.Live.Domain.Models.Match", null)
+                        .WithMany()
+                        .HasForeignKey("MatchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.HasOne("Krikbuzz.Live.Domain.Models.User", null)
                         .WithMany()
                         .HasForeignKey("UserId")

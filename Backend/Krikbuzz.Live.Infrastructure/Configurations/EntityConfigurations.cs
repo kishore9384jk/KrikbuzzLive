@@ -149,3 +149,19 @@ public class InningsInsightConfiguration : IEntityTypeConfiguration<InningsInsig
         b.HasOne<Match>().WithMany().HasForeignKey(x => x.MatchId);
     }
 }
+
+public class WicketSubscriptionConfiguration : IEntityTypeConfiguration<WicketSubscription>
+{
+    public void Configure(EntityTypeBuilder<WicketSubscription> b)
+    {
+        b.Property(x => x.MatchId).HasMaxLength(40);
+        b.Property(x => x.EndpointHash).HasMaxLength(64);
+        b.Property(x => x.Endpoint).HasMaxLength(2048);
+        b.Property(x => x.P256dh).HasMaxLength(200);
+        b.Property(x => x.Auth).HasMaxLength(100);
+        b.HasIndex(x => new { x.UserId, x.MatchId, x.EndpointHash }).IsUnique();
+        b.HasIndex(x => x.NextAttemptAt);
+        b.HasOne<User>().WithMany().HasForeignKey(x => x.UserId);
+        b.HasOne<Match>().WithMany().HasForeignKey(x => x.MatchId);
+    }
+}

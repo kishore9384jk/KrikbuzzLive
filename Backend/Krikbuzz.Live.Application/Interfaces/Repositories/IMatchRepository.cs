@@ -3,6 +3,7 @@ namespace Krikbuzz.Live.Application.Interfaces;
 public interface IMatchRepository
 {
     Task<List<Match>> ListAsync(CancellationToken ct);
+    Task<List<string>> AutoMatchIdsAsync(DateTime now, CancellationToken ct);
     Task<Match?> GetAsync(string id, CancellationToken ct);
     Task<List<Team>> TeamsAsync(CancellationToken ct);
     Task<Team?> TeamAsync(int id, CancellationToken ct);

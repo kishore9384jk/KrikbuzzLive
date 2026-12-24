@@ -1,6 +1,6 @@
 import { Injectable, signal, inject, OnDestroy } from '@angular/core';
-import type { Ball, Commentary, Match } from '../models/api.models';
-import { applyBall, emptyScore } from '../models/score.models';
+import type { Ball, Commentary, Match, Snapshot } from '../models/api.models';
+import { applyBall, emptyScore, scoreFromSnapshot, ScoreState } from '../models/score.models';
 import { MatchesService } from './matches.service';
 import { socketUrl } from './socket-url';
 
@@ -19,24 +19,31 @@ export class LiveService implements OnDestroy {
   private attempts = 0;
   private match?: Match;
   private commentary = new Map<number, string>();
-  async start(match: Match) {
+  async start(match: Match, seed?:ScoreState, snapshot?:Snapshot) {
     this.stop(); this.stopped = false; const epoch = ++this.epoch; this.match = match;
-    this.state.set(emptyScore()); this.commentary.clear(); this.connection.set('loading');
-    this.notice.set('');
-    // One consistent history cursor: fetch persisted balls, then WS replays everything after last seq.
-    try {
-      const balls = await this.api.balls(match.id, 0);
-      if (this.stopped || epoch !== this.epoch) return;
-      let state = emptyScore();
-      for (const b of balls) state = applyBall(state, b, match);
-      this.state.set(state);
-    } catch {
-      if (this.stopped || epoch !== this.epoch) return;
-      this.notice.set('History request failed. Replaying from the WebSocket.');
-    }
-    this.connect();
+    this.state.set(seed??(snapshot?scoreFromSnapshot(snapshot):emptyScore())); this.commentary.clear();
+    this.connection.set('loading'); this.notice.set('');
     window.addEventListener('online', this.online);
     window.addEventListener('offline', this.offline);
+    if (navigator.onLine && !seed && snapshot) {
+      try {
+        const cursor=snapshot.lastSeq;
+        const balls=await this.api.balls(match.id,Math.max(0,cursor-120));
+        if(this.stopped||epoch!==this.epoch)return;
+        this.state.update(s=>({...s,recent:balls.filter(b=>b.seq<=cursor).reverse().slice(0,120)}));
+      }catch{if(this.stopped||epoch!==this.epoch)return;}
+    }
+    if(this.stopped||epoch!==this.epoch)return;
+    this.connect();
+  }
+  private async refreshCommentary(epoch:number) {
+    const id=this.match?.id,cursor=this.state().seq;if(!id||!cursor)return;
+    try {
+      const balls=await this.api.balls(id,Math.max(0,cursor-120));
+      if(this.stopped||epoch!==this.epoch)return;
+      const confirmed=new Map(balls.filter(b=>b.seq<=cursor).map(b=>[b.seq,b]));
+      this.state.update(s=>({...s,recent:[...new Map([...s.recent.map(b=>[b.seq,b] as const),...confirmed]).values()].sort((a,b)=>b.seq-a.seq).slice(0,120)}));
+    }catch{/* Realtime still works even when commentary refresh fails. */}
   }
   private online = () => { if (this.stopped) return; this.disconnectSocket(); this.connect(); };
   private offline = () => { this.disconnectSocket(); this.connection.set('offline'); };
@@ -47,7 +54,7 @@ export class LiveService implements OnDestroy {
     this.connection.set(this.state().seq ? 'reconnecting' : 'connecting');
     const socket = new WebSocket(socketUrl('/ws', {matchId:this.match.id, since:this.state().seq}));
     this.socket = socket;
-    socket.onopen = () => { if (socket !== this.socket) return; this.connection.set('online'); this.notice.set(''); this.attempts = 0; this.lastActivity = Date.now(); };
+    socket.onopen = () => { if (socket !== this.socket) return; this.connection.set('online'); this.notice.set(''); this.attempts = 0; this.lastActivity = Date.now(); void this.refreshCommentary(this.epoch); };
     socket.onmessage = event => {
       if (socket !== this.socket || !this.match) return;
       this.lastActivity = Date.now();

@@ -1,11 +1,14 @@
 import { Injectable, OnDestroy, signal, inject } from '@angular/core';
 import { HubConnection, HubConnectionBuilder, HttpTransportType, LogLevel } from '@microsoft/signalr';
+import { MatchesService } from './matches.service';
 import { AuthService } from './auth.service';
 import type { ChatMessage } from '../models/api.models';
 
 @Injectable()
 export class ChatService implements OnDestroy {
   private auth = inject(AuthService);
+  private api = inject(MatchesService);
+  readonly historyError = signal('');
   readonly messages = signal<ChatMessage[]>([]);
   readonly status = signal<'signed-out'|'connecting'|'connected'|'reconnecting'|'disconnected'>('signed-out');
   private hub?: HubConnection;
@@ -22,7 +25,7 @@ export class ChatService implements OnDestroy {
     const old = this.hub; this.hub = undefined;
     if (old) await old.stop().catch(() => undefined);
     if (generation !== this.generation) return;
-    if (this.matchId !== matchId) this.messages.set([]);
+    this.messages.set([]); this.historyError.set('');
     this.matchId = matchId;
     if (!this.auth.user()) { this.status.set('signed-out'); return; }
     this.status.set('connecting');
@@ -39,7 +42,7 @@ export class ChatService implements OnDestroy {
     hub.onreconnecting(() => { if (this.hub === hub) this.status.set('reconnecting'); });
     hub.onreconnected(async () => {
       if (this.hub !== hub) return;
-      try { await hub.invoke('JoinMatch', matchId); if (this.hub === hub) this.status.set('connected'); }
+      try { await hub.invoke('JoinMatch', matchId); if (this.hub === hub) {this.status.set('connected');void this.history(hub,matchId);} }
       catch { await hub.stop(); }
     });
     hub.onclose(() => {
@@ -51,7 +54,7 @@ export class ChatService implements OnDestroy {
       await hub.start();
       if (this.hub !== hub) return;
       await hub.invoke('JoinMatch', matchId);
-      if (this.hub === hub) this.status.set('connected');
+      if (this.hub === hub) {this.status.set('connected');void this.history(hub,matchId);}
     } catch {
       if (this.hub !== hub) return;
       this.status.set('disconnected');
@@ -59,10 +62,14 @@ export class ChatService implements OnDestroy {
       this.retry = setTimeout(() => { if (this.hub === hub) void this.connect(matchId); }, 4000);
     }
   }
+  private async history(hub:HubConnection,id:string){
+    try{const rows=await this.api.chatHistory(id);if(this.hub===hub){rows.forEach(m=>this.add(m));this.historyError.set('');}}
+    catch{if(this.hub===hub)this.historyError.set('Could not load previous chat messages.');}
+  }
   stop() {
     this.generation++; clearTimeout(this.retry);
     const hub = this.hub; this.hub = undefined; void hub?.stop();
-    this.status.set('signed-out');
+    this.status.set('signed-out');this.messages.set([]);this.historyError.set('');
   }
   ngOnDestroy() { this.stop(); }
 }

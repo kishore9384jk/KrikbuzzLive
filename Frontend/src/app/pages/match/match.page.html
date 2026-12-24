@@ -1,5 +1,5 @@
 <section class="page-shell match-shell">
-  <div class="breadcrumb"><a routerLink="/matches">Matches</a><span> / </span><span>Match centre</span></div>
+  <div class="breadcrumb"><a routerLink="/matches">← All matches</a><span> / </span><span>Match centre</span></div>
   @if(loading()){<div class="panel state" role="status"><span class="spinner"></span> Connecting to the match…</div>}
   @else if(error()){<div class="panel state"><h1>Match unavailable</h1><p role="alert">{{error()}}</p><button class="button primary" (click)="retry()">Try again</button><a routerLink="/matches">Browse matches</a></div>}
   @else if(match();as m){
@@ -7,16 +7,18 @@
       <div><div class="eyebrow match-kicker"><span class="status-pill" [class.is-live]="m.status!=='Completed'&&!score().completed&&connected()&&(m.status==='Live'||score().seq>0)"><span class="dot"></span>{{m.status==='Completed'||score().completed?'COMPLETED':m.status==='Scheduled'&&!score().seq?'SCHEDULED':'LIVE MATCH'}}</span><span>{{m.id==='demo'?'Always-live demo':m.oversPerInnings+'-over match'}}</span></div><h1>{{m.name}}</h1></div>
       <div class="connection" [class.good]="connected()" role="status"><span class="dot"></span> {{connectionLabel()}} @if(!connected()&&live.connection()!=='loading'){<button class="text-button" (click)="live.reconnect()">Retry</button>}</div>
     </div>
+    @if(!connected()&&savedAt()){<div class="alert warning" role="status">Saved score · {{savedAt()|date:'medium'}}. Reconnecting will recover missed deliveries.</div>}
     @if(live.notice()){<div class="alert warning" role="status">{{live.notice()}}</div>}
     <section class="score-hero" aria-label="Live scoreboard">
       <div class="pitch-bg" aria-hidden="true"></div>
-      <div class="hero-top"><span class="hero-label">MATCH SCORE</span><span>Innings {{current().number}} · {{m.oversPerInnings}} overs</span></div>
+      <div class="hero-top"><span class="hero-label"><span class="hero-live-dot" [class.pulse]="connected()&&m.status!=='Completed'&&!score().completed"></span> MATCH SCORE</span><span>Innings {{current().number}} · {{m.oversPerInnings}} overs</span></div>
       <div class="scoreboard">
-        <div class="team-main"><div class="team-circle hero-team">{{battingTeam()?.shortName||'—'}}</div><div><span class="team-caption">{{score().completed?'FINAL':'BATTING'}}</span><h2>{{battingTeam()?.name||'Batting team'}}</h2><div class="score-number">{{current().runs}}<span>/{{current().wickets}}</span></div><span class="score-overs">{{overs(current().legal)}} / {{m.oversPerInnings}} overs</span></div></div>
+        <div class="team-main"><div class="team-circle hero-team">{{battingTeam()?.shortName||'—'}}</div><div><span class="team-caption">{{score().completed?'FINAL':'BATTING'}}</span><h2>{{battingTeam()?.name||'Batting team'}}</h2><div class="score-number" [class.score-changing]="connected()" aria-live="off">{{current().runs}}<span>/{{current().wickets}}</span></div><span class="score-overs">{{overs(current().legal)}} / {{m.oversPerInnings}} overs</span></div></div>
         <div class="hero-rule"></div>
         <div class="team-other"><div class="team-circle hero-team away">{{bowlingTeam()?.shortName||'—'}}</div><div><span class="team-caption">{{previous()?'FIRST INNINGS':'BOWLING'}}</span><h2>{{bowlingTeam()?.name||'Bowling team'}}</h2>@if(previous();as p){<div class="other-score">{{p.runs}}/{{p.wickets}} <span>({{overs(p.legal)}})</span></div>}@else{<div class="other-score">Yet to bat</div>}</div></div>
         <div class="hero-stat"><span>RUN RATE</span><strong>{{runRate(current())}}</strong><span>per over</span></div>
       </div>
+      <div class="score-progress" role="progressbar" aria-label="Innings legal ball progress" [attr.aria-valuenow]="progress()" aria-valuemin="0" aria-valuemax="100"><i [style.width.%]="progress()"></i></div>
       <div class="hero-bottom">
         @if(target()!==null){<div><span class="hero-label">CHASE</span><b>Target {{target()}} · {{target()! > current().runs ? target()! - current().runs : 0}} needed</b></div>}
         <div class="over-display"><span class="hero-label">{{current().legal>0&&current().legal%6===0&&current().currentOver.length&&current().currentOver.at(-1)?.isLegalDelivery?'LAST OVER':'THIS OVER'}}</span><div class="ball-chips">@for(b of current().currentOver;track b.seq){<span class="ball-chip" [class]="ballClass(b)" [title]="b.commentary||ballLabel(b)">{{ballLabel(b)}}</span>}@empty{<span class="hero-muted">Awaiting delivery</span>}</div></div>
@@ -28,15 +30,15 @@
       <section class="main-column">
         <div class="panel live-panel">
           <div class="tab-bar" role="group" aria-label="Match sections">
-            @for(t of tabs;track t.id){<button [class.active-tab]="tab()===t.id" [attr.aria-pressed]="tab()===t.id" (click)="tab.set(t.id)">{{t.label}}</button>}
+            @for(t of tabs;track t.id){<button [class.active-tab]="tab()===t.id" [attr.aria-pressed]="tab()===t.id" (click)="setTab(t.id)">{{t.label}}</button>}
           </div>
           @switch(tab()){
             @case('commentary'){
-              <div class="section-heading row-between"><div><h2>Ball-by-ball</h2><p>Latest deliveries and commentary</p></div><span class="live-tag"><span class="dot"></span>{{connected()?'LIVE FEED':'LAST CONFIRMED'}}</span></div>
-              @if(!score().recent.length){<div class="state" role="status">Waiting for the first ball…</div>}
+              <div class="section-heading row-between"><div><h2>Ball-by-ball</h2><p>Latest deliveries and commentary</p></div><span class="live-tag"><span class="dot"></span>{{connected()?'LIVE FEED':'LAST CONFIRMED'}}</span></div><div class="feed-filters"><button [class.active]="feedFilter()==='all'" [attr.aria-pressed]="feedFilter()==='all'" (click)="feedFilter.set('all')">All deliveries</button><button [class.active]="feedFilter()==='big'" [attr.aria-pressed]="feedFilter()==='big'" (click)="feedFilter.set('big')">Boundaries & wickets</button></div>
+              @if(!visibleFeed().length){<div class="state" role="status">{{feedFilter()==='big'?'No boundaries or wickets in the recent feed.':'Waiting for the first ball…'}}</div>}
               @else{
                 <div class="feed" role="log" aria-label="Ball commentary" aria-live="off">
-                  @for(b of score().recent;track b.seq){
+                  @for(b of visibleFeed();track b.seq){
                     <article class="feed-row" [class.highlight-row]="b.wicket||b.runs>=4">
                       <div class="feed-over"><strong>{{b.over-1}}.{{b.ball}}</strong><small>Innings {{b.innings}}</small></div>
                       <span class="delivery-token" [class]="ballClass(b)">{{ballLabel(b)}}</span>
@@ -65,9 +67,9 @@
               <div class="section-heading row-between"><div><h2>Fan chat</h2><p>Keep the conversation respectful.</p></div><span class="connection" [class.good]="chat.status()==='connected'"><span class="dot"></span>{{chat.status()}}</span></div>
               @if(!auth.user()){<div class="state"><p>Sign in to join the live chat.</p><a class="button primary" routerLink="/login" [queryParams]="{returnUrl:'/matches/'+m.id}">Sign in</a></div>}
               @else{
-                <div class="chat-feed" role="log" aria-live="polite" aria-label="Fan messages">
+                @if(chat.historyError()){<p class="alert warning">{{chat.historyError()}}</p>}<div class="chat-feed" role="log" aria-live="polite" aria-label="Fan messages">
                   @for(msg of chat.messages();track msg.id){<article class="chat-row"><span class="avatar">{{msg.userName.slice(0,1).toUpperCase()}}</span><div><div class="chat-name"><b>{{msg.userName}}</b><small>{{msg.createdAt|date:'h:mm a'}}</small></div><p>{{msg.text}}</p></div></article>}
-                  @empty{<div class="state">No messages received in this session. Say hello!</div>}
+                  @empty{<div class="state">No messages yet. Say hello!</div>}
                 </div>
                 <form class="chat-form" (ngSubmit)="sendChat()"><label for="chat">Your message</label><textarea id="chat" name="message" [(ngModel)]="message" maxlength="300" rows="2" placeholder="Share a match thought…"></textarea><div class="row-between small"><span class="muted">{{message.length}}/300 · 5 messages / 10 seconds</span><button class="button primary" [disabled]="!message.trim()||chatBusy()||chat.status()!=='connected'">{{chatBusy()?'Sending…':'Send'}}</button></div>
                   @if(chatError()){<p class="alert error" role="alert">{{chatError()}}</p>}
@@ -76,11 +78,23 @@
             }
             @case('ask'){
               <div class="section-heading"><h2>Ask the match</h2><p>Ask about the current match data — scores, wickets, runs and players.</p></div>
-              <div class="ask-content"><div class="ask-intro"><span class="ask-symbol" aria-hidden="true">✦</span><div><b>Your match assistant</b><p>Answers come from stored match statistics. Unsupported questions may be refused.</p></div></div>
-                <div class="suggestions">@for(q of suggestions;track q){<button class="button outline small" [disabled]="askBusy()" (click)="ask(q)">{{q}}</button>}</div>
-                <form (ngSubmit)="ask()"><label for="question">Your question</label><textarea id="question" name="question" [(ngModel)]="question" rows="3" maxlength="300" placeholder="How many runs have been scored?"></textarea><button class="button primary wide" [disabled]="question.trim().length<3||askBusy()">{{askBusy()?'Checking match data…':'Ask the match'}}</button></form>
+              <div class="ask-content"><div class="ask-intro"><span class="ask-symbol" aria-hidden="true">✦</span><div><b>Your match assistant</b><p>Answers use stored match statistics. Future winners cannot be known from this data.</p></div></div>
+                <div class="suggestions">@for(q of suggestions;track q){<button class="button outline small" [disabled]="askBusy()||!connected()" (click)="ask(q)">{{q}}</button>}</div>
+                <form (ngSubmit)="ask()"><label for="question">Your question</label><textarea id="question" name="question" [(ngModel)]="question" rows="3" maxlength="300" placeholder="How many runs have been scored?"></textarea>@if(voiceSupported){<button type="button" class="button outline wide" [attr.aria-pressed]="listening()" [disabled]="askBusy()||!connected()" (click)="voice()">{{listening()?'Stop listening':'🎙 Speak your question'}}</button>}@else{<p class="muted small">Voice input is not supported in this browser.</p>}<button class="button primary wide" [disabled]="question.trim().length<3||askBusy()||!connected()">{{askBusy()?'Checking match data…':'Ask the match'}}</button></form>
                 @if(askError()){<div class="alert error" role="alert">{{askError()}}</div>}
                 @if(answer();as a){<div class="answer" role="status"><small>YOUR QUESTION</small><b>{{a.question}}</b><small>MATCH ANSWER</small><p>{{a.answer}}</p></div>}
+              </div>
+            }
+            @case('summary'){
+              <div class="section-heading"><h2>Innings highlights</h2><p>Three facts from each completed innings.</p></div>
+              <div class="panel-body">
+                @if(finishedInnings()<1){<div class="state">Highlights appear after the first innings ends.</div>}
+                @else{
+                  <div class="row-between"><label for="summary-innings">Completed innings</label><input class="summary-number" id="summary-innings" type="number" min="1" [max]="finishedInnings()" [ngModel]="summaryInnings()||finishedInnings()" (ngModelChange)="summaryInnings.set($event)"><button class="button outline" [disabled]="summaryBusy()||!connected()||summaryInnings()<1||summaryInnings()>finishedInnings()" (click)="loadSummary(summaryInnings())">Load</button></div>
+                  @if(summaryBusy()){<div class="state" role="status">Loading highlights…</div>}
+                  @if(summaryError()){<p class="alert warning" role="alert">{{summaryError()}}</p>}
+                  @if(highlights();as h){<div class="highlight-list"><span class="status-pill">{{h.aiGenerated?'AI assisted':'Stored-data summary'}} · Innings {{h.innings}}</span>@for(line of h.highlights;track $index){<article><span aria-hidden="true">✦</span><p>{{line}}</p></article>}</div>}
+                }
               </div>
             }
           }
@@ -114,6 +128,11 @@
             @else{<div class="leader-table"><div class="leader-header"><span>RANK / FAN</span><span>PTS</span></div>@for(row of leaderboard();track $index){<div class="leader-row"><span class="rank" [class.first]="row.rank===1">{{row.rank}}</span><div class="leader-name"><b>{{row.name}}</b><small>{{row.correctPredictions}} correct · {{row.totalPredictions}} total</small></div><strong class="points">{{row.totalPoints}}</strong></div>}</div>}
           }
         </section>
+        <section class="panel alert-panel"><div class="section-heading row-between"><div><h2>Wicket alerts</h2><p>Get notified when a wicket falls.</p></div><span class="feature-icon" aria-hidden="true">🔔</span></div><div class="panel-body">
+          @if(auth.user()){<button class="button outline wide" [disabled]="notifyBusy()||!connected()" (click)="enablePush()">Enable on this device</button>@for(sub of matchSubscriptions();track sub.id){<div class="subscription-row"><small>Subscription · {{sub.createdAt|date:'shortDate'}}</small><button class="text-button" [disabled]="notifyBusy()||!connected()" (click)="removePush(sub.id)">Remove</button></div>}}
+          @else{<a class="button outline wide" routerLink="/login" [queryParams]="{returnUrl:'/matches/'+m.id}">Sign in for alerts</a>}
+          @if(notifyError()){<p class="alert error" role="alert">{{notifyError()}}</p>}@if(notifyInfo()){<p class="alert success" role="status">{{notifyInfo()}}</p>}
+        </div></section>
         <section class="mini-note"><div class="note-icon" aria-hidden="true">↻</div><div><b>Never miss a ball</b><p>Reconnects pick up from your last confirmed delivery.</p></div></section>
       </aside>
     </div>

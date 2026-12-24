@@ -46,8 +46,10 @@ export class AuthService {
 export const authInterceptor: HttpInterceptorFn = (req, next) => {
   const auth = inject(AuthService);
   const protectedRoute = /^\/api\/(admin\/|auth\/me$)/.test(req.url) ||
-    (req.method !== 'GET' && (/^\/api\/matches\/[^/]+\/(predictions|chat|simulate|balls)$/.test(req.url) || /^\/api\/(matches|teams)(\/[^/]+)?$/.test(req.url)));
+    /^\/api\/push\/(?!config$)/.test(req.url) ||
+    /^\/api\/matches\/[^/]+\/chat$/.test(req.url) ||
+    (req.method !== 'GET' && (/^\/api\/matches\/[^/]+\/(predictions|simulate|balls|control)$/.test(req.url) || /^\/api\/(matches|teams)(\/[^/]+)?$/.test(req.url)));
   if (!protectedRoute) return next(req);
   return from(auth.token()).pipe(switchMap(token => next(req.clone({setHeaders: {Authorization: 'Bearer ' + token}}))));
 };
-export const adminGuard = () => inject(AuthService).user()?.role === 'Admin' || inject(Router).createUrlTree(['/login']);
+export const adminGuard = () => inject(AuthService).user()?.role === 'Admin' || inject(Router).createUrlTree(['/login'], {queryParams:{returnUrl:'/admin'}});

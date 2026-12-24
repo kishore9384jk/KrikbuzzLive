@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.AspNetCore.RateLimiting;
 
 namespace Krikbuzz.Live.API.Controllers;
@@ -12,6 +13,12 @@ public class MatchesController(IMatchService matches, IBallService balls, Inning
 
     [HttpGet("{id}")]
     public Task<ScoreboardDto> Get(string id, CancellationToken ct) => matches.ScoreboardAsync(id, ct);
+
+    [HttpGet("{id}/snapshot")]
+    public Task<OfflineScorecardDto> Snapshot(string id, CancellationToken ct) => matches.SnapshotAsync(id, ct);
+
+    [HttpPost("{id}/control"), Authorize(Roles = Roles.Admin)]
+    public Task<MatchResponseDto> Control(string id, MatchControlDto dto, CancellationToken ct) => matches.ControlAsync(id, dto, ct);
 
     [HttpGet("{id}/balls")]
     public Task<BallsResponseDto> Balls(string id, [FromQuery] int since, CancellationToken ct) => matches.BallsAsync(id, since, ct);
@@ -35,11 +42,11 @@ public class MatchesController(IMatchService matches, IBallService balls, Inning
         StatusCode(201, await balls.RecordAsync(id, _ => dto, ct));
 
     [HttpPost("{id}/simulate"), Authorize(Roles = Roles.Admin)]
-    public async Task<BallsResponseDto> Simulate(string id, SimulateRequestDto dto, CancellationToken ct)
+    public async Task<BallsResponseDto> Simulate(string id, [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] SimulateRequestDto? dto, CancellationToken ct)
     {
         await matches.EnsureExistsAsync(id, ct);
         var created = new List<BallDto>();
-        for (var i = 0; i < dto.Count; i++)
+        for (var i = 0; i < (dto?.Count ?? 1); i++)
         {
             try { created.Add((await balls.RecordAsync(id, c => BallGenerator.Next(c, Random.Shared), ct))!); }
             catch (AppException e) when (e.Status == 409 && created.Count > 0) { break; } // match finished
@@ -68,6 +75,10 @@ public class EngagementController(IPredictionService predictions, IChatService c
 
     [HttpGet("leaderboard")]
     public Task<List<LeaderboardEntryDto>> Leaderboard(string id, CancellationToken ct) => predictions.LeaderboardAsync(id, ct);
+
+    [HttpGet("chat"), Authorize]
+    public Task<List<ChatMessageDto>> ChatHistory(string id, [FromQuery] long? since, CancellationToken ct, [FromQuery] int take = 50)
+        => chat.HistoryAsync(id, since, take, ct);
 
     [HttpPost("chat"), Authorize]
     public async Task<ActionResult<ChatMessageDto>> Chat(string id, ChatRequestDto dto, CancellationToken ct) =>

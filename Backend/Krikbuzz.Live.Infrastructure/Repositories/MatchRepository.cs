@@ -5,6 +5,9 @@ namespace Krikbuzz.Live.Infrastructure.Repositories;
 public class MatchRepository(AppDbContext db) : IMatchRepository
 {
     public Task<List<Match>> ListAsync(CancellationToken ct) => db.Matches.AsNoTracking().OrderByDescending(m => m.CreatedAt).ToListAsync(ct);
+    public Task<List<string>> AutoMatchIdsAsync(DateTime now, CancellationToken ct) => db.Matches.AsNoTracking()
+        .Where(m => m.Id == Match.DemoId || (m.AutoSimulate && m.Status != MatchStatus.Completed
+            && (m.Status == MatchStatus.Live || m.StartTime <= now))).Select(m => m.Id).ToListAsync(ct);
     public Task<Match?> GetAsync(string id, CancellationToken ct) => db.Matches.FirstOrDefaultAsync(m => m.Id == id, ct);
     public Task<List<Team>> TeamsAsync(CancellationToken ct) => db.Teams.AsNoTracking().Include(t => t.Players).OrderBy(t => t.Id).ToListAsync(ct);
     public Task<Team?> TeamAsync(int id, CancellationToken ct) => db.Teams.AsNoTracking().Include(t => t.Players).FirstOrDefaultAsync(t => t.Id == id, ct);

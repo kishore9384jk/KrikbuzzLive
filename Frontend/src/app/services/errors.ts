@@ -12,5 +12,5 @@ export function errorText(e: unknown, fallback = 'Something went wrong. Try agai
     if (typeof data?.detail === 'string') return data.detail;
     if (typeof data?.title === 'string') return data.title;
   }
-  return fallback;
+  return e instanceof Error ? e.message : fallback;
 }

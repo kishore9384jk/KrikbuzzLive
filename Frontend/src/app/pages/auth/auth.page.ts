@@ -25,7 +25,7 @@ import { errorText } from '../../services/errors';
 export class AuthPage {
   private route=inject(ActivatedRoute); private router=inject(Router); private auth=inject(AuthService);
   signup=signal(this.route.snapshot.routeConfig?.path==='signup'); name=''; email=''; password=''; busy=signal(false); error=signal(''); showPassword=signal(false);
-  returnUrl = this.route.snapshot.queryParamMap.get('returnUrl') ?? '/matches/demo';
+  returnUrl = this.route.snapshot.queryParamMap.get('returnUrl') ?? '';
   async submit(){
     if(this.busy())return;
     this.error.set('');this.busy.set(true);
@@ -34,7 +34,7 @@ export class AuthPage {
         if(!/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^\p{L}\p{N}]).{10,128}$/u.test(this.password)){this.error.set('Use 10–128 characters with upper case, lower case, number and symbol.');return;}
         await this.auth.signup(this.email.trim(), this.password, this.name.trim());
       } else await this.auth.login(this.email.trim(), this.password);
-      const dest = /^\/(matches(?:\/[^/?#]+)?|admin)$/.test(this.returnUrl) ? this.returnUrl : '/matches/demo';
+      const dest = /^\/(matches(?:\/[^/?#]+)?|admin)$/.test(this.returnUrl) ? this.returnUrl : this.auth.user()?.role==='Admin'?'/admin':'/matches/demo';
       await this.router.navigateByUrl(dest);
     }catch(e){this.error.set(errorText(e,'Sign-in failed. Check your details and try again.'));}finally{this.busy.set(false);}
   }
