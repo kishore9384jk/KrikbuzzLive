@@ -17,6 +17,29 @@ A real-time, mobile-first cricket match centre built using Angular, ASP.NET Core
 - PWA offline scorecard support
 - Voice-based match questions
 
+## Application Screenshots
+
+### Live Match Centre
+![Live Match Centre](screenshots/live-score.png)
+
+### Scorecard
+![Scorecard](screenshots/scorecard.png)
+
+### Predictions and Leaderboard
+![Predictions](screenshots/predictions.png)
+
+### Ask the Match
+![AI Assistant](screenshots/ask-ai.png)
+
+### Admin Dashboard
+![Admin Dashboard](screenshots/admin-dashboard.png)
+
+### Match Management
+![Match Management](screenshots/match-management.png)
+
+### Mobile Interface
+![Mobile View](screenshots/mobile-view.png)
+
 ## Technology Stack
 
 | Layer | Technology |
