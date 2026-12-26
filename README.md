@@ -223,3 +223,47 @@ Public deployment, production-scale performance validation and complete per-ball
 ## Security
 
 API keys, RSA private keys, VAPID private keys and admin credentials must never be committed to GitHub.
+
+## Requirement Coverage
+
+### Mandatory Requirements
+
+| ID | Requirement | Status | Verification |
+|---|---|---|---|
+| M1 | Authentication and roles | Implemented | Fan and admin login tested locally |
+| M2 | Live feed and scorecard | Implemented | SQL Server persistence and live score updates observed |
+| M3 | Realtime and reconnection | Passed locally | 50 clients, 278.9 ms maximum latency, ordered replay |
+| M4 | Predictions and leaderboard | Implemented | Predictions and leaderboard observed; all scoring cases need verification |
+| M5 | Fan chat and AI moderation | Implemented | Normal chat tested; abuse and rate-limit verification pending |
+| M6 | AI commentary and grounded Q&A | Partially verified | Groq commentary and grounded answers observed; full AI coverage pending |
+| M7 | Responsive product quality | Implemented | Desktop and mobile UI available |
+
+### Good-to-Have Features
+
+| ID | Requirement | Status |
+|---|---|---|
+| G1 | Redis multi-instance scaling | Implemented; two-instance testing pending |
+| G2 | AI innings summary | Implemented; full verification pending |
+
+### Bonus Features
+
+| Feature | Status |
+|---|---|
+| Wicket push notifications | Implemented; actual notification delivery requires verification |
+| PWA offline scorecard | Implemented; complete offline testing requires verification |
+| Voice-based Ask the Match | Implemented; browser microphone testing pending |
+| Admin match management | Tested locally |
+| Teams and squad management | Implemented |
+| AI provider diagnostics | Tested locally |
+| Dark and light themes | Implemented |
+
+## Additional Documentation
+
+- [System Architecture](ARCHITECTURE.md)
+- [Environment Configuration](.env.example)
+- [AI Usage Log](AI_USAGE_LOG.md)
+
+## Deployment Status
+
+Local development and WebSocket load testing completed.
+Public deployment and public-endpoint verification are pending.
