@@ -32,13 +32,39 @@ public class SecurityHeadersMiddleware(RequestDelegate next)
     public Task InvokeAsync(HttpContext context)
     {
         var h = context.Response.Headers;
+        var path = context.Request.Path;
+
         h["X-Content-Type-Options"] = "nosniff";
         h["X-Frame-Options"] = "DENY";
         h["Referrer-Policy"] = "no-referrer";
-        if (!context.Request.Path.StartsWithSegments("/swagger"))
-            h["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'";
-        if (context.Request.Path.StartsWithSegments("/api/auth"))
+
+        if (!path.StartsWithSegments("/swagger"))
+        {
+            var isApi =
+                path.StartsWithSegments("/api") ||
+                path.StartsWithSegments("/hubs") ||
+                path.StartsWithSegments("/ws") ||
+                path.StartsWithSegments("/.well-known");
+
+            h["Content-Security-Policy"] = isApi
+                ? "default-src 'none'; frame-ancestors 'none'"
+                : "default-src 'none'; " +
+                  "script-src 'self'; " +
+                  "style-src 'self' 'unsafe-inline'; " +
+                  "img-src 'self' data: blob:; " +
+                  "font-src 'self' data:; " +
+                  "connect-src 'self' wss://krikbuzz-live-v2-abffcgctgtamh8gh.koreacentral-01.azurewebsites.net; " +
+                  "manifest-src 'self'; " +
+                  "worker-src 'self'; " +
+                  "object-src 'none'; " +
+                  "base-uri 'self'; " +
+                  "form-action 'self'; " +
+                  "frame-ancestors 'none';";
+        }
+
+        if (path.StartsWithSegments("/api/auth"))
             h["Cache-Control"] = "no-store";
+
         return next(context);
     }
 }

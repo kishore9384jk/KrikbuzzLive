@@ -267,3 +267,16 @@ API keys, RSA private keys, VAPID private keys and admin credentials must never 
 
 Local development and WebSocket load testing completed.
 Public deployment and public-endpoint verification are pending.
+
+## Live Demo
+
+**Live Application:** https://krikbuzz-live-v2-abffcgctgtamh8gh.koreacentral-01.azurewebsites.net/
+
+**Deployment:**
+- Frontend: Angular
+- Backend: ASP.NET Core .NET 10
+- Hosting: Azure App Service (Linux B1)
+- Database: Azure SQL Database
+- AI Provider: Groq
+- Region: Korea Central (App Service)
+- Communication: HTTPS, WebSockets and SignalR

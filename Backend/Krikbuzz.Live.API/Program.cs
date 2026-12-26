@@ -186,6 +186,9 @@ app.UseMiddleware<SecurityHeadersMiddleware>();
 app.UseMiddleware<ExceptionHandlingMiddleware>();
 if (app.Environment.IsDevelopment()) { app.UseSwagger(); app.UseSwaggerUI(); }
 else { app.UseHsts(); app.UseHttpsRedirection(); }
+app.UseDefaultFiles();
+app.UseStaticFiles();
+
 app.UseRouting();
 app.UseCors("angular");
 app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(30) });
@@ -196,6 +199,38 @@ app.MapControllers();
 app.MapHub<MatchHub>("/hubs/match");
 app.MapHub<ChatHub>("/hubs/chat", o => { o.CloseOnAuthenticationExpiration = true; });
 app.Map("/ws", RawWebSocketEndpoint.HandleAsync);
+
+app.MapFallback(async context =>
+{
+    var path = context.Request.Path;
+
+    if (path.StartsWithSegments("/api") ||
+        path.StartsWithSegments("/hubs") ||
+        path.StartsWithSegments("/ws") ||
+        path.StartsWithSegments("/.well-known") ||
+        (!HttpMethods.IsGet(context.Request.Method) &&
+         !HttpMethods.IsHead(context.Request.Method)))
+    {
+        context.Response.StatusCode = 404;
+        return;
+    }
+
+    var indexFile = Path.Combine(
+        app.Environment.ContentRootPath,
+        "wwwroot",
+        "index.html");
+
+    if (!File.Exists(indexFile))
+    {
+        context.Response.StatusCode = 404;
+        return;
+    }
+
+    context.Response.ContentType = "text/html; charset=utf-8";
+    context.Response.Headers["Cache-Control"] = "no-cache";
+
+    await context.Response.SendFileAsync(indexFile);
+});
 
 await DbInitializer.InitializeAsync(app.Services, app.Configuration);
 await app.RunAsync();
